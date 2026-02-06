@@ -130,6 +130,8 @@ const UploadImages = () => {
             <CardTitle className="text-2xl">Upload Ring Images</CardTitle>
             <CardDescription>
               Step 2 of 3: Add images for {ring?.name}
+              <br />
+              <span className="text-purple-600 font-medium">💡 Tip: Use PNG images with transparent backgrounds for best AR try-on results</span>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
