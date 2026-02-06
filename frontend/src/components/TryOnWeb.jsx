@@ -565,6 +565,9 @@ export default function TryOnWeb() {
       {/* Hidden video element - always rendered so ref is available */}
       <video ref={videoRef} playsInline muted className="hidden" />
       
+      {/* Hidden capture canvas for final composite */}
+      <canvas ref={captureCanvasRef} style={{ display: 'none' }} />
+      
       {/* Idle/Start Screen - PHILEON LUXURY BLACK/GOLD */}
       {status === "idle" && (
         <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center px-4">
