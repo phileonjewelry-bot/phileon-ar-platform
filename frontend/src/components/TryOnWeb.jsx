@@ -54,6 +54,9 @@ export default function TryOnWeb() {
   // Ring image
   const ringImgRef = useRef(null);
   const [ringReady, setRingReady] = useState(false);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [toast, setToast] = useState("");
+  const captureTimeoutRef = useRef(null);
 
   // Stabilization state - PRODUCTION QUALITY TRACKING
   const smoothRef = useRef({
