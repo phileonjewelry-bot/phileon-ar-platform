@@ -342,29 +342,66 @@ const TryOnWeb = () => {
   };
 
   const captureScreenshot = async () => {
-    if (!canvasRef.current) {
+    if (!videoRef.current || !overlayCanvasRef.current) {
       toast.error('No frame to capture');
+      return;
+    }
+
+    // Check hand orientation
+    if (isPalmFacingCamera) {
+      toast.error('Please turn your hand over (show back of hand)');
       return;
     }
 
     try {
       setCapturing(true);
 
+      // Create composite canvas at video resolution
+      const video = videoRef.current;
+      const overlayCanvas = overlayCanvasRef.current;
+      
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+
+      const outputCanvas = document.createElement('canvas');
+      outputCanvas.width = w;
+      outputCanvas.height = h;
+      const ctx = outputCanvas.getContext('2d');
+
+      // 1) Draw video frame
+      ctx.drawImage(video, 0, 0, w, h);
+
+      // 2) Draw ring overlay on top
+      ctx.drawImage(overlayCanvas, 0, 0, w, h);
+
+      // 3) Convert to blob
       const blob = await new Promise(resolve => {
-        canvasRef.current.toBlob(resolve, 'image/jpeg', 0.9);
+        outputCanvas.toBlob(resolve, 'image/jpeg', 0.92);
       });
 
+      if (!blob) {
+        throw new Error('Capture failed: blob is null');
+      }
+
+      // 4) Create File with real filename
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const filename = `ring-${ringId}-tryon-${timestamp}.jpg`;
+      const file = new File([blob], filename, { type: 'image/jpeg' });
+
+      // 5) Upload to create session
       const formData = new FormData();
-      formData.append('screenshot', blob, 'try-on.jpg');
+      formData.append('screenshot', file, filename);
       formData.append('ring_id', ringId);
 
       const response = await axios.post(`${API}/sessions`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
+      // Store session ID
       setSessionId(response.data.id);
       toast.success('Try-on captured! Session created.');
       
+      // Stop camera and navigate back
       setTimeout(() => {
         stopCamera();
         navigate(`/rings/${ringId}`);
@@ -372,7 +409,7 @@ const TryOnWeb = () => {
 
     } catch (error) {
       console.error('Error capturing screenshot:', error);
-      toast.error('Failed to capture try-on');
+      toast.error(error.response?.data?.detail || 'Failed to capture try-on');
     } finally {
       setCapturing(false);
     }
