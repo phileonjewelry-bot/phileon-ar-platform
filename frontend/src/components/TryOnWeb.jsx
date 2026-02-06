@@ -62,7 +62,17 @@ const TryOnWeb = () => {
     try {
       setLoading(true);
       const response = await axios.get(`${API}/rings/${ringId}`);
-      setRing(response.data);
+      const ringData = response.data;
+      
+      // Check if ring has ar_png_url
+      const hasArImage = ringData.images?.some(img => img.ar_png_url);
+      if (!hasArImage) {
+        toast.error('Ring images are still processing. Please wait...');
+        setTimeout(() => navigate(`/rings/${ringId}`), 2000);
+        return;
+      }
+      
+      setRing(ringData);
     } catch (error) {
       console.error('Error fetching ring:', error);
       toast.error('Failed to load ring');
