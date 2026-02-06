@@ -327,22 +327,30 @@ export default function TryOnWeb() {
 
       const landmarks = res?.landmarks?.[0];
       if (landmarks && landmarks.length >= 21) {
-        // PRODUCTION TRACKING: Lock to ring finger (landmarks 13 and 14)
+        // PRODUCTION TRACKING: Lock to ring finger ONLY (landmarks 13 and 14)
         // Landmark 13: Base of ring finger (MCP joint)
         // Landmark 14: Middle of ring finger (PIP joint)
-        const lm13 = landmarkToCanvas(landmarks[13], cw, ch);  // Base
-        const lm14 = landmarkToCanvas(landmarks[14], cw, ch);  // Middle
+        const base = landmarks[13];  // Base
+        const mid = landmarks[14];   // Middle
+
+        // Convert to canvas coordinates
+        const baseCanvas = landmarkToCanvas(base, cw, ch);
+        const midCanvas = landmarkToCanvas(mid, cw, ch);
 
         // 1. POSITION: Center between base and middle joint
-        const rawX = (lm13.x + lm14.x) / 2;
-        const rawY = (lm13.y + lm14.y) / 2;
+        const rawX = (baseCanvas.x + midCanvas.x) / 2;
+        const rawY = (baseCanvas.y + midCanvas.y) / 2;
 
-        // 2. ROTATION: Calculate angle from finger direction (base -> middle)
-        const dx = lm14.x - lm13.x;
-        const dy = lm14.y - lm13.y;
+        // 2. SCALE: Based on finger length (distance between base and mid)
+        const dx = midCanvas.x - baseCanvas.x;
+        const dy = midCanvas.y - baseCanvas.y;
+        const fingerLength = Math.sqrt(dx * dx + dy * dy);
+        const rawScale = fingerLength * 2.2;  // Realistic ring size
+
+        // 3. ROTATION: Angle from finger direction (base → middle)
         let rawAngle = Math.atan2(dy, dx);
         
-        // Rotate ring to sit naturally around finger (perpendicular to finger axis)
+        // Rotate ring to sit perpendicular to finger axis
         rawAngle += Math.PI / 2;
 
         // Mirror adjustment for front camera
@@ -350,11 +358,7 @@ export default function TryOnWeb() {
           rawAngle = -rawAngle;
         }
 
-        // 3. SCALE: Based on finger width (distance between landmarks)
-        const fingerWidth = Math.sqrt(dx * dx + dy * dy);
-        const rawScale = fingerWidth * SCALE_MULTIPLIER;
-
-        // 4. SMOOTHING: Exponential moving average for production stability
+        // 4. SMOOTHING: Exponential moving average for stability
         const st = smoothRef.current;
 
         if (!st.has) {
@@ -365,13 +369,12 @@ export default function TryOnWeb() {
           st.scale = rawScale;
           st.angle = rawAngle;
         } else {
-          // Subsequent frames: apply exponential smoothing
-          // Formula: smoothValue = smoothValue * smoothing + rawValue * (1 - smoothing)
+          // Subsequent frames: apply exponential smoothing (0.75)
           st.x = st.x * SMOOTHING + rawX * (1 - SMOOTHING);
           st.y = st.y * SMOOTHING + rawY * (1 - SMOOTHING);
           st.scale = st.scale * SMOOTHING + rawScale * (1 - SMOOTHING);
           
-          // Smooth angle correctly across wrap-around
+          // Smooth angle with wrap-around handling
           let angleDiff = rawAngle - st.angle;
           while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
           while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
