@@ -529,12 +529,28 @@ export default function TryOnWeb() {
               <Camera className="h-7 w-7 text-red-400" />
             </div>
             
-            <h2 className="text-center text-xl font-semibold text-white mb-3">Camera Access Required</h2>
-            <p className="text-center text-sm text-[#b5b5b5] mb-6">{msg}</p>
+            <h2 className="text-center text-xl font-semibold text-white mb-3">Camera Access Issue</h2>
+            
+            {/* Multi-line error message with proper formatting */}
+            <div className="text-center text-sm text-[#b5b5b5] mb-6 whitespace-pre-wrap leading-relaxed">
+              {msg}
+            </div>
+
+            {/* Standalone URL button if in iframe */}
+            {window.self !== window.top && (
+              <a
+                href={window.location.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full mb-3 rounded-xl bg-[#d4af37] py-3 px-4 text-center text-sm font-semibold tracking-wide text-black transition hover:bg-[#c9a532]"
+              >
+                🔗 Open in New Tab (Recommended)
+              </a>
+            )}
             
             <button
               onClick={startCamera}
-              className="w-full rounded-xl bg-[#d4af37] py-3 text-sm font-semibold tracking-wide text-black transition hover:bg-[#c9a532]"
+              className="w-full rounded-xl bg-[#2a2a2a] border border-[#3a3a3a] py-3 text-sm font-semibold tracking-wide text-white transition hover:bg-[#333333]"
             >
               Try Again
             </button>
