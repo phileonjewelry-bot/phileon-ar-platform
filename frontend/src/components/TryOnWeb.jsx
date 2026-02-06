@@ -36,7 +36,7 @@ const TryOnWeb = () => {
   const smoothedPosRef = useRef({ x: 0, y: 0 });
   const smoothedScaleRef = useRef(1);
   const smoothedAngleRef = useRef(0);
-  const SMOOTHING_ALPHA = 0.3;
+  const SMOOTHING_ALPHA = 0.5; // Increased for more responsive tracking
 
   useEffect(() => {
     fetchRing();
