@@ -604,12 +604,12 @@ export default function TryOnWeb() {
   };
 
   function switchCamera() {
-    
-    try {
-      // Composite capture = canvas already contains video + ring overlay
-      const canvas = canvasRef.current;
-      const video = videoRef.current;
-      const captureCanvas = captureCanvasRef.current;
+    setFacingMode((prev) => (prev === "user" ? "environment" : "user"));
+    stopCamera();
+    setTimeout(() => {
+      startCamera();
+    }, 100);
+  }
       
       if (!canvas) {
         throw new Error("canvasRef is null");
