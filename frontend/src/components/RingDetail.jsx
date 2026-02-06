@@ -222,23 +222,25 @@ const RingDetail = () => {
           <div className="space-y-4">
             <Card>
               <CardContent className="p-6">
-                {ring?.image_urls && ring.image_urls.length > 0 ? (
+                {ring?.images && ring.images.length > 0 && ring.images[0].ar_png_url ? (
                   <div className="space-y-4">
                     <img
-                      src={`${BACKEND_URL}${ring.image_urls[0]}`}
+                      src={`${BACKEND_URL}${ring.images[0].ar_png_url}`}
                       alt={ring.name}
                       className="w-full h-96 object-cover rounded-lg"
                       data-testid="ring-main-image"
                     />
-                    {ring.image_urls.length > 1 && (
+                    {ring.images.length > 1 && (
                       <div className="grid grid-cols-4 gap-2">
-                        {ring.image_urls.slice(1).map((url, index) => (
-                          <img
-                            key={index}
-                            src={`${BACKEND_URL}${url}`}
-                            alt={`${ring.name} ${index + 2}`}
-                            className="w-full h-20 object-cover rounded cursor-pointer hover:opacity-75"
-                          />
+                        {ring.images.slice(1).map((img, index) => (
+                          img.ar_png_url && (
+                            <img
+                              key={index}
+                              src={`${BACKEND_URL}${img.ar_png_url}`}
+                              alt={`${ring.name} ${index + 2}`}
+                              className="w-full h-20 object-cover rounded cursor-pointer hover:opacity-75"
+                            />
+                          )
                         ))}
                       </div>
                     )}
