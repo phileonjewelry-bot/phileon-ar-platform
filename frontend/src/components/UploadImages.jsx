@@ -58,19 +58,25 @@ const UploadImages = () => {
         formData.append('files', file);
       });
 
-      await axios.post(`${API}/rings/${ringId}/images`, formData, {
+      const response = await axios.post(`${API}/rings/${ringId}/images`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }
       });
 
-      toast.success('Images uploaded successfully!');
-      setSelectedFiles([]);
-      setPreviewUrls([]);
-      fetchRing(); // Refresh to show uploaded images
+      // Check response
+      if (response.status === 200 && response.data.image_urls) {
+        toast.success(`Uploaded ${response.data.image_urls.length} image(s) successfully!`);
+        setSelectedFiles([]);
+        setPreviewUrls([]);
+        // Force refresh ring data to update UI
+        await fetchRing();
+      } else {
+        throw new Error('Upload response invalid');
+      }
     } catch (error) {
       console.error('Error uploading images:', error);
-      toast.error('Failed to upload images');
+      toast.error(error.response?.data?.detail || 'Failed to upload images');
     } finally {
       setUploading(false);
     }
