@@ -157,17 +157,56 @@ export default function TryOnWeb() {
         },
       };
 
+      // 1. Request camera
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       const video = videoRef.current;
       video.srcObject = stream;
 
+      // 2. Wait for video metadata to load
+      await new Promise((resolve) => {
+        video.onloadedmetadata = resolve;
+      });
+
+      // 3. Play video
       await video.play();
 
+      // 4. NOW initialize MediaPipe (after video is ready)
+      if (!handLandmarkerRef.current) {
+        setMsg("Initializing hand tracking...");
+        await initMediaPipe();
+      }
+
+      // 5. Start tracking loop
       setStatus("running");
       rafRef.current = requestAnimationFrame(loop);
     } catch (e) {
       setMsg("Camera permission denied or camera unavailable.");
       setStatus("error");
+    }
+  }
+
+  async function initMediaPipe() {
+    try {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm"
+      );
+
+      const hl = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+
+      handLandmarkerRef.current = hl;
+    } catch (e) {
+      throw new Error("Failed to initialize hand tracking");
     }
   }
 
