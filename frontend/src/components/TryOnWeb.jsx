@@ -546,25 +546,25 @@ export default function TryOnWeb() {
         </div>
       )}
 
-      {/* Error State */}
+      {/* Error State - PHILEON LUXURY */}
       {status === "error" && (
-        <div className="min-h-screen bg-black flex items-center justify-center px-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8">
+        <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-3xl bg-[rgba(10,10,10,0.75)] backdrop-blur-xl border border-[rgba(200,166,75,0.25)] p-8">
             <button
               onClick={() => navigate(`/rings/${ringId}`)}
-              className="mb-6 text-sm text-[#b5b5b5] hover:text-white transition-colors"
+              className="mb-6 text-sm text-[#A8A8A8] hover:text-[#C8A64B] transition-colors tracking-wide"
             >
               ← Back to Ring
             </button>
             
-            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-red-900/50 bg-red-900/20">
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-red-900/30 bg-red-900/10">
               <Camera className="h-7 w-7 text-red-400" />
             </div>
             
-            <h2 className="text-center text-xl font-semibold text-white mb-3">Camera Access Issue</h2>
+            <h2 className="text-center text-xl font-semibold text-white mb-3 tracking-wide">Camera Access Issue</h2>
             
             {/* Multi-line error message with proper formatting */}
-            <div className="text-center text-sm text-[#b5b5b5] mb-6 whitespace-pre-wrap leading-relaxed">
+            <div className="text-center text-sm text-[#A8A8A8] mb-6 whitespace-pre-wrap leading-relaxed">
               {msg}
             </div>
 
@@ -574,7 +574,7 @@ export default function TryOnWeb() {
                 href={window.location.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block w-full mb-3 rounded-xl bg-[#d4af37] py-3 px-4 text-center text-sm font-semibold tracking-wide text-black transition hover:bg-[#c9a532]"
+                className="block w-full mb-3 rounded-full bg-gradient-to-r from-[#C8A64B] to-[#B08E36] py-3.5 px-4 text-center text-sm font-semibold tracking-wide text-black transition-all hover:from-[#B08E36] hover:to-[#9A7A2E] shadow-lg shadow-[rgba(200,166,75,0.3)]"
               >
                 🔗 Open in New Tab (Recommended)
               </a>
@@ -582,7 +582,7 @@ export default function TryOnWeb() {
             
             <button
               onClick={startCamera}
-              className="w-full rounded-xl bg-[#2a2a2a] border border-[#3a3a3a] py-3 text-sm font-semibold tracking-wide text-white transition hover:bg-[#333333]"
+              className="w-full rounded-full bg-[rgba(255,255,255,0.06)] border border-[rgba(200,166,75,0.22)] py-3.5 text-sm font-semibold tracking-wide text-[#C8A64B] transition-all hover:bg-[rgba(255,255,255,0.1)]"
             >
               Try Again
             </button>
