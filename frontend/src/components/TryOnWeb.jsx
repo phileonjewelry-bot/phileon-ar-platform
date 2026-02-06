@@ -605,9 +605,9 @@ export default function TryOnWeb() {
             </button>
           </div>
 
-          {/* Canvas fullscreen */}
-          <div className="fixed inset-0">
-            <canvas ref={canvasRef} className="h-full w-full" />
+          {/* Canvas fullscreen - absolute positioning with pointer-events-none */}
+          <div className="fixed inset-0 pointer-events-none">
+            <canvas ref={canvasRef} className="h-full w-full" style={{ transformOrigin: 'center' }} />
           </div>
 
           {/* Controls */}
