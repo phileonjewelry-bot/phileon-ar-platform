@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { API } from '../App';
+import { API } from '../config';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Plus, Eye, Gem } from 'lucide-react';
 import { toast } from 'sonner';
+import { BACKEND_URL } from '../config';
 
 const RingList = () => {
   const [rings, setRings] = useState([]);
