@@ -363,10 +363,17 @@ const TryOnWeb = () => {
   };
 
   const drawRingOverlay = (ctx, x, y, scale, angle) => {
+    // Get AR PNG URL (primary image or first image)
+    const arImage = ring.images?.find(img => img.is_primary)?.ar_png_url || ring.images?.[0]?.ar_png_url;
+    
+    if (!arImage) {
+      return; // No AR image available
+    }
+    
     if (!ring.ringImage) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = `${BACKEND_URL}${ring.image_urls[0]}`;
+      img.src = `${BACKEND_URL}${arImage}`;
       ring.ringImage = img;
       return;
     }
