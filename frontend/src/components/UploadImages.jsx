@@ -196,13 +196,22 @@ const UploadImages = () => {
           <CardContent className="space-y-6">
             {/* File Input */}
             <div className="space-y-2">
-              <Label htmlFor="images">Select Images</Label>
+              <Label htmlFor="images">Select PNG Images (with transparent background)</Label>
+              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-3">
+                <p className="text-sm font-semibold text-yellow-900">Image Requirements:</p>
+                <ul className="text-sm text-yellow-800 list-disc list-inside mt-1">
+                  <li>PNG format only (JPG not supported)</li>
+                  <li>Transparent background (no white box)</li>
+                  <li>Tightly cropped around ring</li>
+                  <li>Use Remove.bg or Photopea to remove background</li>
+                </ul>
+              </div>
               <div className="flex items-center gap-4">
                 <input
                   id="images"
                   data-testid="image-upload-input"
                   type="file"
-                  accept="image/*"
+                  accept="image/png"
                   multiple
                   onChange={handleFileSelect}
                   className="hidden"
@@ -214,7 +223,7 @@ const UploadImages = () => {
                   data-testid="select-images-btn"
                 >
                   <Upload className="w-4 h-4 mr-2" />
-                  Select Images
+                  Select PNG Images
                 </Button>
                 {selectedFiles.length > 0 && (
                   <span className="text-sm text-gray-600">
