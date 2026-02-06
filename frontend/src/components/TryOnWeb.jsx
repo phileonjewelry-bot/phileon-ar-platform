@@ -5,22 +5,6 @@ import { API, BACKEND_URL } from '../config';
 import { SessionContext } from '../App';
 import { Camera } from 'lucide-react';
 
-function clamp(v, a, b) {
-  return Math.max(a, Math.min(b, v));
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
-
-// Smooth angles correctly across wrap-around
-function lerpAngle(a, b, t) {
-  let d = b - a;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return a + d * t;
-}
-
 export default function TryOnWeb() {
   const { ringId } = useParams();
   const navigate = useNavigate();
