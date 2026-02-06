@@ -6,9 +6,37 @@ import { SessionContext } from '../App';
 import { Camera } from 'lucide-react';
 
 export default function TryOnWeb() {
-  const { ringId } = useParams();
+  // Get ring context from multiple sources (priority: URL params > sessionStorage > route param)
+  const { ringId: urlRingId } = useParams();
   const navigate = useNavigate();
   const { setSessionId } = React.useContext(SessionContext);
+
+  // Helper to get URL query params
+  const getQueryParam = (name) => {
+    try {
+      const u = new URL(window.location.href);
+      return u.searchParams.get(name) || "";
+    } catch {
+      return "";
+    }
+  };
+
+  // Determine final ring ID and image URL
+  const qpRingId = getQueryParam("ringId");
+  const qpRingImageUrl = getQueryParam("ringImageUrl");
+  const ssRingId = typeof window !== 'undefined' ? sessionStorage.getItem("phileon_tryon_ringId") || "" : "";
+  const ssRingImageUrl = typeof window !== 'undefined' ? sessionStorage.getItem("phileon_tryon_ringImageUrl") || "" : "";
+
+  const ringId = qpRingId || ssRingId || urlRingId;
+  const ringImageUrl = qpRingImageUrl || ssRingImageUrl;
+
+  console.log("[TRY-ON] Context:", { ringId, ringImageUrl, urlRingId, qpRingId, ssRingId });
+
+  // Sync to sessionStorage
+  React.useEffect(() => {
+    if (ringId) sessionStorage.setItem("phileon_tryon_ringId", ringId);
+    if (ringImageUrl) sessionStorage.setItem("phileon_tryon_ringImageUrl", ringImageUrl);
+  }, [ringId, ringImageUrl]);
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
