@@ -34,11 +34,21 @@ const TryOnWeb = () => {
   const noHandTimerRef = useRef(null);
   const lastVideoTimeRef = useRef(-1);
   
-  // Smoothing variables
+  // Smoothing variables - MUCH stronger smoothing to prevent flicker
   const smoothedPosRef = useRef({ x: 0, y: 0 });
   const smoothedScaleRef = useRef(1);
   const smoothedAngleRef = useRef(0);
-  const SMOOTHING_ALPHA = 0.5; // Increased for more responsive tracking
+  const POS_ALPHA = 0.12;      // Strong position smoothing
+  const SCALE_ALPHA = 0.08;    // Very strong scale smoothing
+  const ROT_ALPHA = 0.15;      // Moderate rotation smoothing
+  
+  // Sticky tracking - hold last pose when detection drops
+  const lastSeenRef = useRef(Date.now());
+  const HOLD_MS = 300;
+  
+  // Hysteresis for palm/back state
+  const palmStateCounterRef = useRef(0);
+  const PALM_HYSTERESIS = 6;   // Require 6 stable frames before changing
 
   useEffect(() => {
     fetchRing();
