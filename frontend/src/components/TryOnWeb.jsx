@@ -60,6 +60,26 @@ export default function TryOnWeb() {
 
   const isFrontCamera = useMemo(() => facingMode === "user", [facingMode]);
 
+  // Check environment on mount
+  useEffect(() => {
+    console.log("🔍 AR Try-On Environment Check:");
+    console.log("- User Agent:", navigator.userAgent);
+    console.log("- Is HTTPS:", window.location.protocol === 'https:');
+    console.log("- In iframe:", window.self !== window.top);
+    console.log("- MediaDevices API:", !!navigator.mediaDevices);
+    console.log("- getUserMedia:", !!navigator.mediaDevices?.getUserMedia);
+    
+    // Warn if in problematic environment
+    if (window.self !== window.top) {
+      console.warn("⚠️ Running inside iframe - camera access may be restricted!");
+      console.log("📍 For best results, open this URL in a new tab:", window.location.href);
+    }
+    
+    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
+      console.warn("⚠️ Not using HTTPS - camera access will be blocked!");
+    }
+  }, []);
+
   // Fetch ring + ensure we use AR PNG (NOT original JPG)
   useEffect(() => {
     let cancelled = false;
