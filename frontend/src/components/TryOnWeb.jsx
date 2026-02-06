@@ -391,73 +391,156 @@ export default function TryOnWeb() {
 
   return (
     <div className="min-h-screen bg-black">
-      <div className="absolute left-4 top-4 z-20">
-        <button
-          onClick={() => {
-            stopCamera();
-            navigate(`/rings/${ringId}`);
-          }}
-          className="rounded-xl bg-white/90 px-3 py-2 text-sm font-semibold hover:bg-white transition-colors"
-        >
-          ← Back
-        </button>
-      </div>
+      {/* Idle/Start Screen - Premium UI */}
+      {status === "idle" && (
+        <div className="min-h-screen bg-black flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.8)]">
+            
+            {/* Back Button */}
+            <button
+              onClick={() => navigate(`/rings/${ringId}`)}
+              className="mb-6 text-sm text-[#b5b5b5] hover:text-white transition-colors"
+            >
+              ← Back to Ring
+            </button>
 
-      {/* Hidden video source */}
-      <video ref={videoRef} playsInline muted className="hidden" />
+            {/* Icon */}
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[#2a2a2a]">
+              <Camera className="h-7 w-7 text-[#d4af37]" />
+            </div>
 
-      {/* Canvas fullscreen */}
-      <div className="fixed inset-0">
-        <canvas ref={canvasRef} className="h-full w-full" />
-      </div>
+            {/* Title */}
+            <h1 className="text-center text-2xl font-semibold tracking-wide text-white">
+              AR Ring Try-On
+            </h1>
 
-      {/* Controls */}
-      <div className="fixed bottom-4 left-0 right-0 z-30 px-4">
-        <div className="mx-auto flex max-w-2xl gap-3">
-          <button
-            onClick={switchCamera}
-            className="flex w-16 items-center justify-center rounded-2xl bg-white/90 p-3 hover:bg-white transition-colors"
-            title="Switch camera"
-          >
-            🔄
-          </button>
+            {/* Subtext */}
+            <p className="mt-3 text-center text-sm text-[#b5b5b5] leading-relaxed">
+              Experience how the ring sits on your hand — in real scale, real time.
+            </p>
 
-          {status !== "running" ? (
+            {/* Divider */}
+            <div className="my-6 h-px w-full bg-gradient-to-r from-transparent via-[#2a2a2a] to-transparent" />
+
+            {/* Instructions */}
+            <div className="space-y-3 text-sm text-[#cfcfcf]">
+              <p>• Use natural or well-lit lighting</p>
+              <p>• Show the <span className="text-white">back of your hand</span> to the camera</p>
+              <p>• Hold steady for precise tracking</p>
+            </div>
+
+            {/* CTA */}
             <button
               onClick={startCamera}
-              disabled={status === "loading" || status === "error" || !ringReady}
-              className={`flex-1 rounded-2xl p-4 text-base font-semibold transition-colors ${
-                status === "loading" || status === "error" || !ringReady
-                  ? "bg-purple-300 text-white cursor-not-allowed"
-                  : "bg-purple-600 text-white hover:bg-purple-700"
+              disabled={!ringReady}
+              className={`mt-8 w-full rounded-xl py-3 text-sm font-semibold tracking-wide transition active:scale-[0.99] ${
+                ringReady 
+                  ? "bg-[#d4af37] text-black hover:bg-[#c9a532]" 
+                  : "bg-[#2a2a2a] text-[#666] cursor-not-allowed"
               }`}
             >
-              {status === "loading" ? "Starting…" : status === "error" ? "Error" : ringReady ? "Start Camera" : "Loading Ring..."}
+              {ringReady ? "Start Camera" : "Loading Ring..."}
             </button>
-          ) : (
-            <button
-              onClick={captureAndContinue}
-              className="flex-1 rounded-2xl bg-purple-600 p-4 text-base font-semibold text-white hover:bg-purple-700 transition-colors"
-            >
-              📸 Capture & Continue
-            </button>
-          )}
+
+            {/* Error Message */}
+            {msg && (
+              <div className="mt-4 rounded-lg bg-red-900/20 border border-red-900/50 px-4 py-3 text-sm text-red-400">
+                {msg}
+              </div>
+            )}
+          </div>
         </div>
+      )}
 
-        {msg && (
-          <div className="mx-auto mt-3 max-w-2xl rounded-xl bg-red-600 px-4 py-3 text-sm text-white shadow-lg">
-            {msg}
+      {/* Loading State */}
+      {status === "loading" && (
+        <div className="min-h-screen bg-black flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8 text-center">
+            <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-[#2a2a2a] border-t-[#d4af37]" />
+            <p className="text-white text-sm">Starting camera...</p>
           </div>
-        )}
+        </div>
+      )}
 
-        {status === "running" && (
-          <div className="mx-auto mt-2 max-w-2xl text-center">
-            <p className="text-white/70 text-sm">
-              Position your hand • Ring finger visible
-            </p>
+      {/* Error State */}
+      {status === "error" && (
+        <div className="min-h-screen bg-black flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8">
+            <button
+              onClick={() => navigate(`/rings/${ringId}`)}
+              className="mb-6 text-sm text-[#b5b5b5] hover:text-white transition-colors"
+            >
+              ← Back to Ring
+            </button>
+            
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-red-900/50 bg-red-900/20">
+              <Camera className="h-7 w-7 text-red-400" />
+            </div>
+            
+            <h2 className="text-center text-xl font-semibold text-white mb-3">Camera Access Required</h2>
+            <p className="text-center text-sm text-[#b5b5b5] mb-6">{msg}</p>
+            
+            <button
+              onClick={startCamera}
+              className="w-full rounded-xl bg-[#d4af37] py-3 text-sm font-semibold tracking-wide text-black transition hover:bg-[#c9a532]"
+            >
+              Try Again
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Running State - AR View */}
+      {status === "running" && (
+        <>
+          {/* Back Button Overlay */}
+          <div className="absolute left-4 top-4 z-20">
+            <button
+              onClick={() => {
+                stopCamera();
+                navigate(`/rings/${ringId}`);
+              }}
+              className="rounded-xl bg-black/60 backdrop-blur-sm border border-white/20 px-4 py-2 text-sm font-semibold text-white hover:bg-black/80 transition-colors"
+            >
+              ← Back
+            </button>
+          </div>
+
+          {/* Hidden video source */}
+          <video ref={videoRef} playsInline muted className="hidden" />
+
+          {/* Canvas fullscreen */}
+          <div className="fixed inset-0">
+            <canvas ref={canvasRef} className="h-full w-full" />
+          </div>
+
+          {/* Controls */}
+          <div className="fixed bottom-4 left-0 right-0 z-30 px-4">
+            <div className="mx-auto flex max-w-2xl gap-3">
+              <button
+                onClick={switchCamera}
+                className="flex w-16 items-center justify-center rounded-2xl bg-black/60 backdrop-blur-sm border border-white/20 p-3 hover:bg-black/80 transition-colors"
+                title="Switch camera"
+              >
+                🔄
+              </button>
+
+              <button
+                onClick={captureAndContinue}
+                className="flex-1 rounded-2xl bg-[#d4af37] p-4 text-base font-semibold text-black hover:bg-[#c9a532] transition-colors active:scale-[0.99]"
+              >
+                📸 Capture & Continue
+              </button>
+            </div>
+
+            <div className="mx-auto mt-2 max-w-2xl text-center">
+              <p className="text-white/70 text-sm">
+                Position your hand • Ring finger visible
+              </p>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
