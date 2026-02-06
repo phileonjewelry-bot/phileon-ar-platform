@@ -426,27 +426,96 @@ export default function TryOnWeb() {
     rafRef.current = requestAnimationFrame(loop);
   }
 
-  async function captureAndContinue() {
-    // Composite capture = canvas already contains video + ring overlay
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+  // Helper: Blob to DataURL
+  const blobToDataURL = (blob) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
 
+  async function captureAndContinue() {
+    console.log("[CAPTURE] Button tapped - starting capture process");
+    
     try {
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
-      if (!blob) {
-        setMsg("Capture failed. Try again.");
-        return;
+      // Composite capture = canvas already contains video + ring overlay
+      const canvas = canvasRef.current;
+      const video = videoRef.current;
+      const captureCanvas = captureCanvasRef.current;
+      
+      if (!canvas) {
+        throw new Error("canvasRef is null");
+      }
+      if (!video) {
+        throw new Error("videoRef is null");
+      }
+      if (!captureCanvas) {
+        throw new Error("captureCanvasRef is null");
       }
 
+      console.log("[CAPTURE] All refs validated ✓");
+
+      // Ensure video dimensions are ready
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      
+      if (!vw || !vh) {
+        throw new Error(`Video dimensions not ready: ${vw}x${vh}`);
+      }
+
+      console.log("[CAPTURE] Video dimensions:", { vw, vh });
+
+      // Set up capture canvas at full resolution
+      captureCanvas.width = vw;
+      captureCanvas.height = vh;
+      const ctx = captureCanvas.getContext("2d");
+      
+      if (!ctx) {
+        throw new Error("Failed to get 2D context");
+      }
+
+      // Draw video frame
+      ctx.drawImage(video, 0, 0, vw, vh);
+      console.log("[CAPTURE] Video frame drawn ✓");
+
+      // Draw ring overlay from display canvas
+      ctx.drawImage(canvas, 0, 0, vw, vh);
+      console.log("[CAPTURE] Ring overlay drawn ✓");
+
+      const blob = await new Promise((resolve, reject) => {
+        captureCanvas.toBlob(
+          (b) => {
+            if (b) {
+              resolve(b);
+            } else {
+              reject(new Error("toBlob returned null"));
+            }
+          },
+          "image/png",
+          0.95
+        );
+      });
+      
+      if (!blob) {
+        throw new Error("Blob creation failed");
+      }
+
+      console.log("[CAPTURE] Blob created:", { size: blob.size });
+
       // Create File with timestamp
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `ring-${ringId}-tryon-${timestamp}.jpg`;
-      const file = new File([blob], filename, { type: "image/jpeg" });
+      const timestamp = Date.now();
+      const filename = `phileon-tryon-${timestamp}.png`;
+      const file = new File([blob], filename, { type: "image/png" });
+
+      console.log("[CAPTURE] File created:", { name: filename, size: file.size });
 
       // Upload session screenshot to backend
       const form = new FormData();
       form.append("screenshot", file, filename);
       form.append("ring_id", ringId);
+
+      console.log("[CAPTURE] Uploading to", `${API}/sessions`);
 
       const res = await fetch(`${API}/sessions`, {
         method: "POST",
@@ -459,15 +528,35 @@ export default function TryOnWeb() {
       }
 
       const data = await res.json();
+      console.log("[CAPTURE] Response:", data);
       
       // Store session ID in context
-      setSessionId(data.id);
+      const sessionId = data.id || data.session_id;
+      if (!sessionId) {
+        throw new Error("No session ID in response");
+      }
+      
+      setSessionId(sessionId);
+      
+      // Also store in sessionStorage as backup
+      const dataURL = await blobToDataURL(blob);
+      window.sessionStorage.setItem("phileon_tryon_capture", dataURL);
+      window.sessionStorage.setItem("phileon_session_id", sessionId);
+      
+      console.log("[CAPTURE] Success! Session ID:", sessionId);
       
       // Stop camera and navigate
       stopCamera();
-      navigate(`/rings/${ringId}`);
+      navigate(`/rings/${ringId}`, { 
+        state: { sessionCreated: true, sessionId } 
+      });
     } catch (e) {
+      console.error("[CAPTURE] Failed:", {
+        message: e.message,
+        stack: e.stack
+      });
       setMsg(e.message || "Failed to save session capture.");
+      alert(`Capture failed: ${e.message}\n\nPlease try again or check console.`);
     }
   }
 
