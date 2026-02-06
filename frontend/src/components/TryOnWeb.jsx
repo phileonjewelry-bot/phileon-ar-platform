@@ -147,19 +147,23 @@ const TryOnWeb = () => {
   };
 
   const detectHands = async () => {
-    if (!handLandmarkerRef.current || !videoRef.current || !canvasRef.current) {
+    if (!handLandmarkerRef.current || !videoRef.current || !canvasRef.current || !overlayCanvasRef.current) {
       animationFrameRef.current = requestAnimationFrame(detectHands);
       return;
     }
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
+    const overlayCanvas = overlayCanvasRef.current;
     const ctx = canvas.getContext('2d');
+    const overlayCtx = overlayCanvas.getContext('2d');
 
-    // Set canvas size to match video
+    // Set canvas sizes to match video
     if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
+      overlayCanvas.width = video.videoWidth;
+      overlayCanvas.height = video.videoHeight;
     }
 
     const currentTime = video.currentTime;
@@ -171,62 +175,83 @@ const TryOnWeb = () => {
       try {
         const results = handLandmarkerRef.current.detectForVideo(video, performance.now());
         
-        // Clear canvas and draw video frame
+        // Draw video frame on main canvas
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        // Clear overlay canvas
+        overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
 
         if (results.landmarks && results.landmarks.length > 0) {
-          setHandDetected(true);
-          setNoHandTimer(0);
-          
-          // Clear no-hand timer
-          if (noHandTimerRef.current) {
-            clearInterval(noHandTimerRef.current);
-            noHandTimerRef.current = null;
-          }
-
           const landmarks = results.landmarks[0];
           
-          // Draw hand skeleton
-          drawHandConnections(ctx, landmarks, canvas.width, canvas.height);
+          // Check palm orientation (back of hand facing camera)
+          const palmFacing = landmarks[0].z < landmarks[9].z;
+          setIsPalmFacingCamera(palmFacing);
           
-          // Ring finger landmarks: 13=MCP, 14=PIP, 15=DIP, 16=TIP
-          const pip = landmarks[14];
-          const dip = landmarks[15];
+          if (!palmFacing) {
+            setHandDetected(true);
+            setNoHandTimer(0);
+            
+            // Clear no-hand timer
+            if (noHandTimerRef.current) {
+              clearInterval(noHandTimerRef.current);
+              noHandTimerRef.current = null;
+            }
 
-          // Position: midpoint between PIP and DIP
-          const ringX = ((pip.x + dip.x) / 2) * canvas.width;
-          const ringY = ((pip.y + dip.y) / 2) * canvas.height;
+            // Draw hand skeleton on main canvas
+            drawHandConnections(ctx, landmarks, canvas.width, canvas.height);
+            
+            // Ring finger positioning: base (13) and mid (14)
+            const base = landmarks[13]; // MCP
+            const mid = landmarks[14];  // PIP
 
-          // Rotation: angle of PIP->DIP vector
-          const dx = dip.x - pip.x;
-          const dy = dip.y - pip.y;
-          const angle = Math.atan2(dy, dx);
+            // Position: midpoint between base and mid
+            const ringX = ((base.x + mid.x) / 2) * canvas.width;
+            const ringY = ((base.y + mid.y) / 2) * canvas.height;
 
-          // Scale: based on hand size
-          const indexMcp = landmarks[5];
-          const pinkyMcp = landmarks[17];
-          const handWidth = Math.sqrt(
-            Math.pow((indexMcp.x - pinkyMcp.x) * canvas.width, 2) +
-            Math.pow((indexMcp.y - pinkyMcp.y) * canvas.height, 2)
-          );
-          const scale = handWidth / 100;
+            // Rotation: angle of base->mid vector
+            const dx = mid.x - base.x;
+            const dy = mid.y - base.y;
+            const angle = Math.atan2(dy, dx);
 
-          // Apply exponential moving average smoothing
-          smoothedPosRef.current.x = SMOOTHING_ALPHA * ringX + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.x;
-          smoothedPosRef.current.y = SMOOTHING_ALPHA * ringY + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.y;
-          smoothedScaleRef.current = SMOOTHING_ALPHA * scale + (1 - SMOOTHING_ALPHA) * smoothedScaleRef.current;
-          smoothedAngleRef.current = SMOOTHING_ALPHA * angle + (1 - SMOOTHING_ALPHA) * smoothedAngleRef.current;
-
-          // Draw ring overlay
-          if (ring?.image_urls && ring.image_urls.length > 0) {
-            drawRingOverlay(
-              ctx,
-              smoothedPosRef.current.x,
-              smoothedPosRef.current.y,
-              smoothedScaleRef.current,
-              smoothedAngleRef.current
+            // Scale: based on hand size
+            const indexMcp = landmarks[5];
+            const pinkyMcp = landmarks[17];
+            const handWidth = Math.sqrt(
+              Math.pow((indexMcp.x - pinkyMcp.x) * canvas.width, 2) +
+              Math.pow((indexMcp.y - pinkyMcp.y) * canvas.height, 2)
             );
+            const scale = handWidth / 100;
+
+            // Apply exponential moving average smoothing
+            smoothedPosRef.current.x = SMOOTHING_ALPHA * ringX + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.x;
+            smoothedPosRef.current.y = SMOOTHING_ALPHA * ringY + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.y;
+            smoothedScaleRef.current = SMOOTHING_ALPHA * scale + (1 - SMOOTHING_ALPHA) * smoothedScaleRef.current;
+            smoothedAngleRef.current = SMOOTHING_ALPHA * angle + (1 - SMOOTHING_ALPHA) * smoothedAngleRef.current;
+
+            // Draw ring overlay on BOTH canvases for proper compositing
+            if (ring?.image_urls && ring.image_urls.length > 0) {
+              // Draw on main canvas for live view
+              drawRingOverlay(
+                ctx,
+                smoothedPosRef.current.x,
+                smoothedPosRef.current.y,
+                smoothedScaleRef.current,
+                smoothedAngleRef.current
+              );
+              
+              // Draw on overlay canvas for capture
+              drawRingOverlay(
+                overlayCtx,
+                smoothedPosRef.current.x,
+                smoothedPosRef.current.y,
+                smoothedScaleRef.current,
+                smoothedAngleRef.current
+              );
+            }
+          } else {
+            setHandDetected(false);
           }
         } else {
           setHandDetected(false);
