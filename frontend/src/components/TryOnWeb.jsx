@@ -514,21 +514,36 @@ const TryOnWeb = () => {
           {cameraActive && (
             <div className="absolute top-4 left-4 right-4 flex justify-between items-start z-20">
               <Badge
-                className={handDetected ? 'bg-green-600' : 'bg-red-600'}
+                className={handDetected && !isPalmFacingCamera ? 'bg-green-600' : 'bg-red-600'}
                 data-testid="hand-detection-status"
               >
                 <Hand className="w-4 h-4 mr-2" />
-                {handDetected ? 'Hand Detected' : 'No Hand Detected'}
+                {handDetected && !isPalmFacingCamera ? 'Hand Detected' : isPalmFacingCamera ? 'Turn Hand Over' : 'No Hand Detected'}
               </Badge>
             </div>
           )}
 
+          {/* Hand Orientation Warning */}
+          {cameraActive && handDetected && isPalmFacingCamera && (
+            <div className="absolute inset-x-4 top-20 z-20">
+              <Card className="bg-orange-500/90 text-white border-orange-600">
+                <CardContent className="p-4 text-center">
+                  <p className="font-semibold">Turn your hand over</p>
+                  <p className="text-sm">Show the back of your hand facing the camera</p>
+                  <p className="text-sm">Keep fingers relaxed and slightly spread</p>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {/* No Hand Warning */}
           {cameraActive && !handDetected && noHandTimer > 2 && (
             <div className="absolute inset-x-4 top-20 z-20">
               <Card className="bg-yellow-500/90 text-yellow-900 border-yellow-600">
                 <CardContent className="p-4 text-center">
                   <p className="font-semibold">Move your hand into frame</p>
-                  <p className="text-sm">Show your hand with palm facing the camera</p>
+                  <p className="text-sm">Show the back of your hand with palm facing away</p>
+                  <p className="text-sm">Keep fingers relaxed and slightly spread</p>
                 </CardContent>
               </Card>
             </div>
