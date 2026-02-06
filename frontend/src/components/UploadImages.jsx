@@ -1,0 +1,261 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import axios from 'axios';
+import { API } from '../App';
+import { Button } from './ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
+import { Label } from './ui/label';
+import { ArrowLeft, Upload, X, CheckCircle, Image as ImageIcon } from 'lucide-react';
+import { toast } from 'sonner';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+
+const UploadImages = () => {
+  const { ringId } = useParams();
+  const navigate = useNavigate();
+  const [ring, setRing] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [previewUrls, setPreviewUrls] = useState([]);
+
+  useEffect(() => {
+    fetchRing();
+  }, [ringId]);
+
+  const fetchRing = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${API}/rings/${ringId}`);
+      setRing(response.data);
+    } catch (error) {
+      console.error('Error fetching ring:', error);
+      toast.error('Failed to load ring');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFileSelect = (e) => {
+    const files = Array.from(e.target.files);
+    setSelectedFiles(files);
+
+    // Create preview URLs
+    const urls = files.map(file => URL.createObjectURL(file));
+    setPreviewUrls(urls);
+  };
+
+  const handleUpload = async () => {
+    if (selectedFiles.length === 0) {
+      toast.error('Please select at least one image');
+      return;
+    }
+
+    try {
+      setUploading(true);
+      const formData = new FormData();
+      selectedFiles.forEach(file => {
+        formData.append('files', file);
+      });
+
+      await axios.post(`${API}/rings/${ringId}/images`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+
+      toast.success('Images uploaded successfully!');
+      setSelectedFiles([]);
+      setPreviewUrls([]);
+      fetchRing(); // Refresh to show uploaded images
+    } catch (error) {
+      console.error('Error uploading images:', error);
+      toast.error('Failed to upload images');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDeleteImage = async (imageUrl) => {
+    try {
+      await axios.delete(`${API}/rings/${ringId}/images`, {
+        params: { image_url: imageUrl }
+      });
+      toast.success('Image deleted');
+      fetchRing();
+    } catch (error) {
+      console.error('Error deleting image:', error);
+      toast.error('Failed to delete image');
+    }
+  };
+
+  const handleContinue = () => {
+    if (!ring?.image_urls || ring.image_urls.length === 0) {
+      toast.error('Please upload at least one image before continuing');
+      return;
+    }
+    navigate(`/rings/${ringId}`);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 py-8">
+      <div className="container mx-auto px-4 max-w-4xl">
+        <Button
+          variant="ghost"
+          onClick={() => navigate(`/rings/${ringId}`)}
+          className="mb-6"
+          data-testid="back-btn"
+        >
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back to Ring
+        </Button>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-2xl">Upload Ring Images</CardTitle>
+            <CardDescription>
+              Step 2 of 3: Add images for {ring?.name}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* File Input */}
+            <div className="space-y-2">
+              <Label htmlFor="images">Select Images</Label>
+              <div className="flex items-center gap-4">
+                <input
+                  id="images"
+                  data-testid="image-upload-input"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleFileSelect}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => document.getElementById('images').click()}
+                  data-testid="select-images-btn"
+                >
+                  <Upload className="w-4 h-4 mr-2" />
+                  Select Images
+                </Button>
+                {selectedFiles.length > 0 && (
+                  <span className="text-sm text-gray-600">
+                    {selectedFiles.length} file(s) selected
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Preview Selected Files */}
+            {previewUrls.length > 0 && (
+              <div className="space-y-2">
+                <Label>Preview</Label>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {previewUrls.map((url, index) => (
+                    <div key={index} className="relative">
+                      <img
+                        src={url}
+                        alt={`Preview ${index + 1}`}
+                        className="w-full h-32 object-cover rounded-lg border"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <Button
+                  onClick={handleUpload}
+                  disabled={uploading}
+                  className="w-full bg-purple-600 hover:bg-purple-700 mt-4"
+                  data-testid="upload-images-btn"
+                >
+                  {uploading ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4 mr-2" />
+                      Upload Images
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
+
+            {/* Uploaded Images */}
+            {ring?.image_urls && ring.image_urls.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label>Uploaded Images ({ring.image_urls.length})</Label>
+                  <CheckCircle className="w-5 h-5 text-green-600" />
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {ring.image_urls.map((url, index) => (
+                    <div key={index} className="relative group">
+                      <img
+                        src={`${BACKEND_URL}${url}`}
+                        alt={`Ring ${index + 1}`}
+                        className="w-full h-32 object-cover rounded-lg border"
+                      />
+                      <button
+                        onClick={() => handleDeleteImage(url)}
+                        className="absolute top-2 right-2 bg-red-500 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                        data-testid={`delete-image-${index}-btn`}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex gap-3 pt-4">
+              <Button
+                variant="outline"
+                onClick={() => navigate('/')}
+                className="flex-1"
+              >
+                Save for Later
+              </Button>
+              <Button
+                onClick={handleContinue}
+                className="flex-1 bg-purple-600 hover:bg-purple-700"
+                data-testid="continue-btn"
+                disabled={!ring?.image_urls || ring.image_urls.length === 0}
+              >
+                Continue to Ring Details
+              </Button>
+            </div>
+
+            {(!ring?.image_urls || ring.image_urls.length === 0) && (
+              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex items-start gap-3">
+                <ImageIcon className="w-5 h-5 text-yellow-600 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-yellow-900">Images Required</p>
+                  <p className="text-sm text-yellow-700">Please upload at least one image to continue</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+export default UploadImages;
