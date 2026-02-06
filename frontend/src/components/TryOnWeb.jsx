@@ -52,11 +52,13 @@ export default function TryOnWeb() {
     lastSeenTs: 0,
   });
 
-  // Tuning (bigger t = more responsive, smaller = smoother)
-  const POS_ALPHA = 0.25;     // position smoothing
-  const SCALE_ALPHA = 0.22;   // scale smoothing
-  const ANG_ALPHA = 0.22;     // angle smoothing
-  const HOLD_MS = 250;        // hold last good pose briefly (kills flicker)
+  // Tuning parameters - IMPROVED for less flickering
+  // Smaller alpha = smoother but slower response
+  // Larger alpha = more responsive but jittery
+  const POS_ALPHA = 0.20;     // position smoothing (reduced from 0.25 for stability)
+  const SCALE_ALPHA = 0.18;   // scale smoothing (reduced from 0.22 for less size jumps)
+  const ANG_ALPHA = 0.18;     // angle smoothing (reduced from 0.22 for less rotation jitter)
+  const HOLD_MS = 350;        // hold last good pose longer (increased from 250ms to reduce flicker)
 
   const isFrontCamera = useMemo(() => facingMode === "user", [facingMode]);
 
