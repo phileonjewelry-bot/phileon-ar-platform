@@ -24,9 +24,11 @@ const TryOnWeb = () => {
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [facingMode, setFacingMode] = useState('environment'); // Default to rear camera
   const [modelLoading, setModelLoading] = useState(false);
+  const [isPalmFacingCamera, setIsPalmFacingCamera] = useState(true);
   
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const overlayCanvasRef = useRef(null);
   const handLandmarkerRef = useRef(null);
   const animationFrameRef = useRef(null);
   const noHandTimerRef = useRef(null);
