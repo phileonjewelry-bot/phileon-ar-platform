@@ -7,9 +7,7 @@ import { Card, CardContent } from './ui/card';
 import { Badge } from './ui/badge';
 import { ArrowLeft, Camera, SwitchCamera, CheckCircle, AlertCircle, Hand } from 'lucide-react';
 import { toast } from 'sonner';
-import { Hands, HAND_CONNECTIONS } from '@mediapipe/hands';
-import { Camera as MediaPipeCamera } from '@mediapipe/camera_utils';
-import { drawConnectors, drawLandmarks } from '@mediapipe/drawing_utils';
+import { HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
@@ -25,23 +23,25 @@ const TryOnWeb = () => {
   const [handDetected, setHandDetected] = useState(false);
   const [noHandTimer, setNoHandTimer] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
-  const [facingMode, setFacingMode] = useState('user'); // 'user' or 'environment'
+  const [facingMode, setFacingMode] = useState('environment'); // Default to rear camera
+  const [modelLoading, setModelLoading] = useState(false);
   
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const handsRef = useRef(null);
-  const cameraRef = useRef(null);
+  const handLandmarkerRef = useRef(null);
   const animationFrameRef = useRef(null);
   const noHandTimerRef = useRef(null);
+  const lastVideoTimeRef = useRef(-1);
   
   // Smoothing variables
   const smoothedPosRef = useRef({ x: 0, y: 0 });
   const smoothedScaleRef = useRef(1);
   const smoothedAngleRef = useRef(0);
-  const SMOOTHING_ALPHA = 0.3; // Exponential moving average factor
+  const SMOOTHING_ALPHA = 0.3;
 
   useEffect(() => {
     fetchRing();
+    initializeHandLandmarker();
     return () => {
       stopCamera();
     };
@@ -60,32 +60,43 @@ const TryOnWeb = () => {
     }
   };
 
-  const initializeMediaPipe = () => {
-    const hands = new Hands({
-      locateFile: (file) => {
-        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
-      }
-    });
-
-    hands.setOptions({
-      maxNumHands: 1,
-      modelComplexity: 1,
-      minDetectionConfidence: 0.7,
-      minTrackingConfidence: 0.5
-    });
-
-    hands.onResults(onHandsResults);
-    handsRef.current = hands;
+  const initializeHandLandmarker = async () => {
+    try {
+      setModelLoading(true);
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm'
+      );
+      
+      const handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+          delegate: 'GPU'
+        },
+        runningMode: 'VIDEO',
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+      
+      handLandmarkerRef.current = handLandmarker;
+      console.log('HandLandmarker initialized successfully');
+    } catch (error) {
+      console.error('Error initializing HandLandmarker:', error);
+      toast.error('Failed to load hand tracking model');
+    } finally {
+      setModelLoading(false);
+    }
   };
 
   const startCamera = async () => {
     try {
       setPermissionDenied(false);
       
-      // Request camera permission
+      // Request camera with rear camera preferred
       const constraints = {
         video: {
-          facingMode: facingMode,
+          facingMode: { ideal: facingMode },
           width: { ideal: 1280 },
           height: { ideal: 720 }
         }
@@ -98,23 +109,7 @@ const TryOnWeb = () => {
         videoRef.current.onloadedmetadata = () => {
           videoRef.current.play();
           setCameraActive(true);
-          
-          // Initialize MediaPipe
-          initializeMediaPipe();
-          
-          // Start camera processing
-          const camera = new MediaPipeCamera(videoRef.current, {
-            onFrame: async () => {
-              if (handsRef.current && videoRef.current) {
-                await handsRef.current.send({ image: videoRef.current });
-              }
-            },
-            width: 1280,
-            height: 720
-          });
-          camera.start();
-          cameraRef.current = camera;
-          
+          requestAnimationFrame(detectHands);
           toast.success('Camera started! Position your hand in the frame');
         };
       }
@@ -126,10 +121,6 @@ const TryOnWeb = () => {
   };
 
   const stopCamera = () => {
-    if (cameraRef.current) {
-      cameraRef.current.stop();
-    }
-    
     if (videoRef.current && videoRef.current.srcObject) {
       const tracks = videoRef.current.srcObject.getTracks();
       tracks.forEach(track => track.stop());
@@ -150,106 +141,148 @@ const TryOnWeb = () => {
 
   const switchCamera = async () => {
     stopCamera();
-    setFacingMode(prev => prev === 'user' ? 'environment' : 'user');
+    setFacingMode(prev => prev === 'environment' ? 'user' : 'environment');
     setTimeout(() => startCamera(), 500);
   };
 
-  const onHandsResults = (results) => {
-    if (!canvasRef.current || !videoRef.current) return;
+  const detectHands = async () => {
+    if (!handLandmarkerRef.current || !videoRef.current || !canvasRef.current) {
+      animationFrameRef.current = requestAnimationFrame(detectHands);
+      return;
+    }
 
+    const video = videoRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
-    
+
     // Set canvas size to match video
-    canvas.width = videoRef.current.videoWidth;
-    canvas.height = videoRef.current.videoHeight;
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
 
-    // Draw video frame
-    ctx.save();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-
-    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      setHandDetected(true);
-      setNoHandTimer(0);
-
-      const landmarks = results.multiHandLandmarks[0];
+    const currentTime = video.currentTime;
+    
+    // Only process if video time has changed
+    if (currentTime !== lastVideoTimeRef.current && video.videoWidth > 0) {
+      lastVideoTimeRef.current = currentTime;
       
-      // Draw hand skeleton
-      drawConnectors(ctx, landmarks, HAND_CONNECTIONS, { color: '#00FF00', lineWidth: 2 });
-      drawLandmarks(ctx, landmarks, { color: '#FF0000', lineWidth: 1, radius: 3 });
+      try {
+        const results = handLandmarkerRef.current.detectForVideo(video, performance.now());
+        
+        // Clear canvas and draw video frame
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      // Ring finger landmarks
-      // 13: MCP (base), 14: PIP, 15: DIP, 16: TIP
-      const mcp = landmarks[13];
-      const pip = landmarks[14];
-      const dip = landmarks[15];
-      const tip = landmarks[16];
+        if (results.landmarks && results.landmarks.length > 0) {
+          setHandDetected(true);
+          setNoHandTimer(0);
+          
+          // Clear no-hand timer
+          if (noHandTimerRef.current) {
+            clearInterval(noHandTimerRef.current);
+            noHandTimerRef.current = null;
+          }
 
-      // Position: midpoint between PIP and DIP
-      const ringX = ((pip.x + dip.x) / 2) * canvas.width;
-      const ringY = ((pip.y + dip.y) / 2) * canvas.height;
+          const landmarks = results.landmarks[0];
+          
+          // Draw hand skeleton
+          drawHandConnections(ctx, landmarks, canvas.width, canvas.height);
+          
+          // Ring finger landmarks: 13=MCP, 14=PIP, 15=DIP, 16=TIP
+          const pip = landmarks[14];
+          const dip = landmarks[15];
 
-      // Rotation: angle of PIP->DIP vector
-      const dx = dip.x - pip.x;
-      const dy = dip.y - pip.y;
-      const angle = Math.atan2(dy, dx);
+          // Position: midpoint between PIP and DIP
+          const ringX = ((pip.x + dip.x) / 2) * canvas.width;
+          const ringY = ((pip.y + dip.y) / 2) * canvas.height;
 
-      // Scale: based on hand size (distance between index MCP and pinky MCP)
-      const indexMcp = landmarks[5];
-      const pinkyMcp = landmarks[17];
-      const handWidth = Math.sqrt(
-        Math.pow((indexMcp.x - pinkyMcp.x) * canvas.width, 2) +
-        Math.pow((indexMcp.y - pinkyMcp.y) * canvas.height, 2)
-      );
-      const scale = handWidth / 100; // Normalize scale
+          // Rotation: angle of PIP->DIP vector
+          const dx = dip.x - pip.x;
+          const dy = dip.y - pip.y;
+          const angle = Math.atan2(dy, dx);
 
-      // Apply exponential moving average smoothing
-      smoothedPosRef.current.x = SMOOTHING_ALPHA * ringX + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.x;
-      smoothedPosRef.current.y = SMOOTHING_ALPHA * ringY + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.y;
-      smoothedScaleRef.current = SMOOTHING_ALPHA * scale + (1 - SMOOTHING_ALPHA) * smoothedScaleRef.current;
-      smoothedAngleRef.current = SMOOTHING_ALPHA * angle + (1 - SMOOTHING_ALPHA) * smoothedAngleRef.current;
+          // Scale: based on hand size
+          const indexMcp = landmarks[5];
+          const pinkyMcp = landmarks[17];
+          const handWidth = Math.sqrt(
+            Math.pow((indexMcp.x - pinkyMcp.x) * canvas.width, 2) +
+            Math.pow((indexMcp.y - pinkyMcp.y) * canvas.height, 2)
+          );
+          const scale = handWidth / 100;
 
-      // Draw ring overlay
-      if (ring?.image_urls && ring.image_urls.length > 0) {
-        drawRingOverlay(
-          ctx,
-          smoothedPosRef.current.x,
-          smoothedPosRef.current.y,
-          smoothedScaleRef.current,
-          smoothedAngleRef.current
-        );
-      }
-    } else {
-      setHandDetected(false);
-      // Start no-hand timer
-      if (!noHandTimerRef.current) {
-        noHandTimerRef.current = setInterval(() => {
-          setNoHandTimer(prev => prev + 1);
-        }, 1000);
+          // Apply exponential moving average smoothing
+          smoothedPosRef.current.x = SMOOTHING_ALPHA * ringX + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.x;
+          smoothedPosRef.current.y = SMOOTHING_ALPHA * ringY + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.y;
+          smoothedScaleRef.current = SMOOTHING_ALPHA * scale + (1 - SMOOTHING_ALPHA) * smoothedScaleRef.current;
+          smoothedAngleRef.current = SMOOTHING_ALPHA * angle + (1 - SMOOTHING_ALPHA) * smoothedAngleRef.current;
+
+          // Draw ring overlay
+          if (ring?.image_urls && ring.image_urls.length > 0) {
+            drawRingOverlay(
+              ctx,
+              smoothedPosRef.current.x,
+              smoothedPosRef.current.y,
+              smoothedScaleRef.current,
+              smoothedAngleRef.current
+            );
+          }
+        } else {
+          setHandDetected(false);
+          
+          // Start no-hand timer
+          if (!noHandTimerRef.current) {
+            noHandTimerRef.current = setInterval(() => {
+              setNoHandTimer(prev => prev + 1);
+            }, 1000);
+          }
+        }
+      } catch (error) {
+        console.error('Hand detection error:', error);
       }
     }
 
-    // Clear timer if hand is detected
-    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0 && noHandTimerRef.current) {
-      clearInterval(noHandTimerRef.current);
-      noHandTimerRef.current = null;
-    }
+    animationFrameRef.current = requestAnimationFrame(detectHands);
+  };
 
-    ctx.restore();
+  const drawHandConnections = (ctx, landmarks, width, height) => {
+    // Hand connections
+    const connections = [
+      [0, 1], [1, 2], [2, 3], [3, 4], // Thumb
+      [0, 5], [5, 6], [6, 7], [7, 8], // Index
+      [0, 9], [9, 10], [10, 11], [11, 12], // Middle
+      [0, 13], [13, 14], [14, 15], [15, 16], // Ring
+      [0, 17], [17, 18], [18, 19], [19, 20], // Pinky
+      [5, 9], [9, 13], [13, 17] // Palm
+    ];
+
+    ctx.strokeStyle = '#00FF00';
+    ctx.lineWidth = 2;
+    
+    connections.forEach(([start, end]) => {
+      const startPoint = landmarks[start];
+      const endPoint = landmarks[end];
+      ctx.beginPath();
+      ctx.moveTo(startPoint.x * width, startPoint.y * height);
+      ctx.lineTo(endPoint.x * width, endPoint.y * height);
+      ctx.stroke();
+    });
+
+    // Draw landmarks
+    ctx.fillStyle = '#FF0000';
+    landmarks.forEach(landmark => {
+      ctx.beginPath();
+      ctx.arc(landmark.x * width, landmark.y * height, 3, 0, 2 * Math.PI);
+      ctx.fill();
+    });
   };
 
   const drawRingOverlay = (ctx, x, y, scale, angle) => {
-    // Create a temporary image if not already loaded
     if (!ring.ringImage) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.src = `${BACKEND_URL}${ring.image_urls[0]}`;
       ring.ringImage = img;
-      
-      img.onload = () => {
-        // Image loaded, will be drawn in next frame
-      };
       return;
     }
 
@@ -282,28 +315,21 @@ const TryOnWeb = () => {
     try {
       setCapturing(true);
 
-      // Convert canvas to blob
       const blob = await new Promise(resolve => {
         canvasRef.current.toBlob(resolve, 'image/jpeg', 0.9);
       });
 
-      // Create FormData
       const formData = new FormData();
       formData.append('screenshot', blob, 'try-on.jpg');
       formData.append('ring_id', ringId);
 
-      // Upload to create session
       const response = await axios.post(`${API}/sessions`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
+        headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      // Store session ID
       setSessionId(response.data.id);
       toast.success('Try-on captured! Session created.');
       
-      // Stop camera and navigate back
       setTimeout(() => {
         stopCamera();
         navigate(`/rings/${ringId}`);
@@ -317,12 +343,12 @@ const TryOnWeb = () => {
     }
   };
 
-  if (loading) {
+  if (loading || modelLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 flex items-center justify-center">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
-          <p className="mt-4 text-gray-600">Loading...</p>
+          <p className="mt-4 text-gray-600">{modelLoading ? 'Loading AI model...' : 'Loading...'}</p>
         </div>
       </div>
     );
@@ -330,7 +356,6 @@ const TryOnWeb = () => {
 
   return (
     <div className="min-h-screen bg-black">
-      {/* Header */}
       <div className="absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/80 to-transparent p-4">
         <div className="container mx-auto flex items-center justify-between">
           <Button
@@ -353,9 +378,7 @@ const TryOnWeb = () => {
         </div>
       </div>
 
-      {/* Main Content */}
       <div className="relative w-full h-screen flex items-center justify-center">
-        {/* Video and Canvas */}
         <div className="relative w-full max-w-4xl aspect-video">
           <video
             ref={videoRef}
@@ -369,7 +392,6 @@ const TryOnWeb = () => {
             data-testid="try-on-canvas"
           />
 
-          {/* Overlays */}
           {!cameraActive && !permissionDenied && (
             <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
               <Card className="max-w-md mx-4">
@@ -401,22 +423,7 @@ const TryOnWeb = () => {
                   <p className="text-gray-600">
                     Please grant camera permission in your browser settings to use the AR try-on feature.
                   </p>
-                  <div className="space-y-2">
-                    <p className="text-sm text-gray-500">
-                      1. Click the camera icon in your browser's address bar
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      2. Select "Allow" for camera access
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      3. Refresh this page
-                    </p>
-                  </div>
-                  <Button
-                    onClick={startCamera}
-                    variant="outline"
-                    className="w-full"
-                  >
+                  <Button onClick={startCamera} variant="outline" className="w-full">
                     Try Again
                   </Button>
                 </CardContent>
@@ -424,7 +431,6 @@ const TryOnWeb = () => {
             </div>
           )}
 
-          {/* Hand Detection Status */}
           {cameraActive && (
             <div className="absolute top-4 left-4 right-4 flex justify-between items-start z-20">
               <Badge
@@ -437,7 +443,6 @@ const TryOnWeb = () => {
             </div>
           )}
 
-          {/* No Hand Warning */}
           {cameraActive && !handDetected && noHandTimer > 2 && (
             <div className="absolute inset-x-4 top-20 z-20">
               <Card className="bg-yellow-500/90 text-yellow-900 border-yellow-600">
@@ -451,7 +456,6 @@ const TryOnWeb = () => {
         </div>
       </div>
 
-      {/* Bottom Controls */}
       {cameraActive && (
         <div className="absolute bottom-0 left-0 right-0 z-10 bg-gradient-to-t from-black/80 to-transparent p-6">
           <div className="container mx-auto flex items-center justify-center gap-4">
