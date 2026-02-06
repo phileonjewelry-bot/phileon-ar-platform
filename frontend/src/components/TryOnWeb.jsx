@@ -42,23 +42,20 @@ export default function TryOnWeb() {
   const ringImgRef = useRef(null);
   const [ringReady, setRingReady] = useState(false);
 
-  // Stabilization state
+  // Stabilization state - PRODUCTION QUALITY TRACKING
   const smoothRef = useRef({
     has: false,
     x: 0,
     y: 0,
-    s: 1,
-    ang: 0,
+    scale: 1,
+    angle: 0,
     lastSeenTs: 0,
   });
 
-  // Tuning parameters - IMPROVED for less flickering
-  // Smaller alpha = smoother but slower response
-  // Larger alpha = more responsive but jittery
-  const POS_ALPHA = 0.20;     // position smoothing (reduced from 0.25 for stability)
-  const SCALE_ALPHA = 0.18;   // scale smoothing (reduced from 0.22 for less size jumps)
-  const ANG_ALPHA = 0.18;     // angle smoothing (reduced from 0.22 for less rotation jitter)
-  const HOLD_MS = 350;        // hold last good pose longer (increased from 250ms to reduce flicker)
+  // Production-grade smoothing parameters
+  const SMOOTHING = 0.7;        // Higher = smoother (0-1 range, 0.7 = very smooth)
+  const HOLD_MS = 350;          // Hold last position briefly when hand disappears
+  const SCALE_MULTIPLIER = 5;   // Ring size relative to finger width
 
   const isFrontCamera = useMemo(() => facingMode === "user", [facingMode]);
 
