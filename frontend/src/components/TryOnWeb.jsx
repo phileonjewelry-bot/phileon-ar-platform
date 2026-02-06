@@ -516,17 +516,94 @@ export default function TryOnWeb() {
     rafRef.current = requestAnimationFrame(loop);
   }
 
-  // Helper: Blob to DataURL
-  const blobToDataURL = (blob) =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
+  // TAP-PROOF CAPTURE HANDLER (Android Chrome safe)
+  const handleCapture = async (e) => {
+    try {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+    } catch {}
 
-  async function captureAndContinue() {
-    console.log("[CAPTURE] Button tapped - starting capture process");
+    // PROVE tap is firing
+    safeToast("Tapped ✅");
+
+    if (isCapturing) {
+      safeToast("Busy…");
+      return;
+    }
+
+    setIsCapturing(true);
+
+    // Fail-safe: never get stuck
+    const failSafe = window.setTimeout(() => {
+      safeToast("Resetting capture (failsafe)");
+      setIsCapturing(false);
+    }, 6000);
+
+    try {
+      const video = videoRef.current;
+      const displayCanvas = canvasRef.current;
+      const captureCanvas = captureCanvasRef.current;
+
+      // Validate refs
+      if (!video) throw new Error("videoRef missing");
+      if (!displayCanvas) throw new Error("canvasRef missing");
+      if (!captureCanvas) throw new Error("captureCanvasRef missing");
+
+      // Check video ready state
+      if (video.readyState !== 4 || !video.videoWidth || !video.videoHeight) {
+        throw new Error("Camera not ready");
+      }
+
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+
+      safeToast(`Capturing ${w}x${h}`);
+
+      // Set up capture canvas with proper DPR
+      const ctx = ensureCanvas(captureCanvas, w, h);
+      ctx.clearRect(0, 0, w, h);
+
+      // 1) Draw camera frame
+      ctx.drawImage(video, 0, 0, w, h);
+
+      // 2) Draw AR overlay (ring)
+      ctx.drawImage(displayCanvas, 0, 0, w, h);
+
+      // 3) Encode to PNG
+      const png = captureCanvas.toDataURL("image/png", 0.95);
+
+      if (!png || png.length < 2000) {
+        throw new Error("Empty capture");
+      }
+
+      // Persist for ring profile
+      const id = ringId || new URLSearchParams(window.location.search).get("ringId") || "";
+      sessionStorage.setItem(`tryon_${id}`, png);
+      sessionStorage.setItem(`tryon_done_${id}`, "1");
+
+      console.log("[CAPTURE] Saved to sessionStorage, size:", png.length);
+
+      safeToast("Saved ✅ Returning…");
+
+      // Stop camera before navigation
+      stopCamera();
+
+      // Navigate back to ring profile
+      setTimeout(() => {
+        window.location.href = `/rings/${id}?captured=1&ts=${Date.now()}`;
+      }, 500);
+
+    } catch (err) {
+      console.error("[CAPTURE] FAILED:", err);
+      safeToast("Capture failed ❌");
+      alert(err?.message || "Capture failed");
+    } finally {
+      window.clearTimeout(failSafe);
+      setIsCapturing(false);
+    }
+  };
+
+  function switchCamera() {
     
     try {
       // Composite capture = canvas already contains video + ring overlay
