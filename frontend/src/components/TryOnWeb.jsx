@@ -612,9 +612,6 @@ export default function TryOnWeb() {
             </button>
           </div>
 
-          {/* Hidden video source */}
-          <video ref={videoRef} playsInline muted className="hidden" />
-
           {/* Canvas fullscreen */}
           <div className="fixed inset-0">
             <canvas ref={canvasRef} className="h-full w-full" />
