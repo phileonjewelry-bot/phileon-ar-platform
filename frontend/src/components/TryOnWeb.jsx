@@ -475,22 +475,22 @@ export default function TryOnWeb() {
       {/* Hidden video element - always rendered so ref is available */}
       <video ref={videoRef} playsInline muted className="hidden" />
       
-      {/* Idle/Start Screen - Premium UI */}
+      {/* Idle/Start Screen - PHILEON LUXURY BLACK/GOLD */}
       {status === "idle" && (
-        <div className="min-h-screen bg-black flex items-center justify-center px-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.8)]">
+        <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-3xl bg-[rgba(10,10,10,0.75)] backdrop-blur-xl border border-[rgba(200,166,75,0.25)] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.9)]">
             
             {/* Back Button */}
             <button
               onClick={() => navigate(`/rings/${ringId}`)}
-              className="mb-6 text-sm text-[#b5b5b5] hover:text-white transition-colors"
+              className="mb-6 text-sm text-[#A8A8A8] hover:text-[#C8A64B] transition-colors tracking-wide"
             >
               ← Back to Ring
             </button>
 
             {/* Icon */}
-            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[#2a2a2a]">
-              <Camera className="h-7 w-7 text-[#d4af37]" />
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[rgba(200,166,75,0.3)] bg-[rgba(200,166,75,0.05)]">
+              <Camera className="h-7 w-7 text-[#C8A64B]" />
             </div>
 
             {/* Title */}
@@ -499,17 +499,17 @@ export default function TryOnWeb() {
             </h1>
 
             {/* Subtext */}
-            <p className="mt-3 text-center text-sm text-[#b5b5b5] leading-relaxed">
+            <p className="mt-3 text-center text-sm text-[#A8A8A8] leading-relaxed">
               Experience how the ring sits on your hand — in real scale, real time.
             </p>
 
             {/* Divider */}
-            <div className="my-6 h-px w-full bg-gradient-to-r from-transparent via-[#2a2a2a] to-transparent" />
+            <div className="my-6 h-px w-full bg-gradient-to-r from-transparent via-[rgba(200,166,75,0.3)] to-transparent" />
 
             {/* Instructions */}
-            <div className="space-y-3 text-sm text-[#cfcfcf]">
+            <div className="space-y-3 text-sm text-[#EAEAEA]">
               <p>• Use natural or well-lit lighting</p>
-              <p>• Show the <span className="text-white">back of your hand</span> to the camera</p>
+              <p>• Show the <span className="text-[#C8A64B] font-semibold">back of your hand</span> to the camera</p>
               <p>• Hold steady for precise tracking</p>
             </div>
 
@@ -517,10 +517,10 @@ export default function TryOnWeb() {
             <button
               onClick={startCamera}
               disabled={!ringReady}
-              className={`mt-8 w-full rounded-xl py-3 text-sm font-semibold tracking-wide transition active:scale-[0.99] ${
+              className={`mt-8 w-full rounded-full py-3.5 text-sm font-semibold tracking-wide transition-all active:scale-[0.98] ${
                 ringReady 
-                  ? "bg-[#d4af37] text-black hover:bg-[#c9a532]" 
-                  : "bg-[#2a2a2a] text-[#666] cursor-not-allowed"
+                  ? "bg-gradient-to-r from-[#C8A64B] to-[#B08E36] text-black hover:from-[#B08E36] hover:to-[#9A7A2E] shadow-lg shadow-[rgba(200,166,75,0.3)]" 
+                  : "bg-[rgba(255,255,255,0.06)] text-[#666] cursor-not-allowed border border-[rgba(200,166,75,0.15)]"
               }`}
             >
               {ringReady ? "Start Camera" : "Loading Ring..."}
@@ -528,7 +528,7 @@ export default function TryOnWeb() {
 
             {/* Error Message */}
             {msg && (
-              <div className="mt-4 rounded-lg bg-red-900/20 border border-red-900/50 px-4 py-3 text-sm text-red-400">
+              <div className="mt-4 rounded-xl bg-red-900/10 border border-red-900/30 px-4 py-3 text-sm text-red-400">
                 {msg}
               </div>
             )}
