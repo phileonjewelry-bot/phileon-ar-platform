@@ -266,7 +266,7 @@ const TryOnWeb = () => {
             smoothedAngleRef.current += ROT_ALPHA * angleDiff;
 
             // Draw ring overlay on BOTH canvases
-            if (ring?.image_urls && ring.image_urls.length > 0) {
+            if (ring?.images && ring.images.length > 0 && ring.images[0]?.ar_png_url) {
               drawRingOverlay(
                 ctx,
                 smoothedPosRef.current.x,
