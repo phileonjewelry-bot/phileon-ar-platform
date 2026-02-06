@@ -409,6 +409,14 @@ const TryOnWeb = () => {
                   <p className="text-gray-600">
                     Position your hand in front of the camera to see how the ring looks on your finger
                   </p>
+                  <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 text-sm text-left">
+                    <p className="font-semibold text-purple-900 mb-1">Best Results:</p>
+                    <ul className="text-purple-700 space-y-1 list-disc list-inside">
+                      <li>Use good lighting</li>
+                      <li>Show your hand with palm facing camera</li>
+                      <li>Keep hand steady for tracking</li>
+                    </ul>
+                  </div>
                   <Button
                     onClick={startCamera}
                     className="w-full bg-purple-600 hover:bg-purple-700"
