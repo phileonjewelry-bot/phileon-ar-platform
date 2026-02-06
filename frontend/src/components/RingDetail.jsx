@@ -253,10 +253,51 @@ const RingDetail = () => {
               </CardContent>
             </Card>
 
-            {/* Try-On Button */}
+            {/* Try-On Button - PHILEON LUXURY BLACK/GOLD */}
             <Button
-              onClick={() => navigate(`/rings/${ringId}/try-on`)}
-              className="w-full bg-purple-600 hover:bg-purple-700 text-lg py-6"
+              onClick={() => {
+                const currentRingId = ring?._id || ring?.id || ringId;
+                // Get the transparent PNG URL (preferred for AR) with fallback chain
+                const tryonImageUrlRaw = 
+                  ring?.images?.[0]?.ar_png_url ||
+                  ring?.tryon_png_url || 
+                  ring?.transparent_png_url || 
+                  ring?.processed_image_url || 
+                  ring?.images?.[0]?.original_url ||
+                  ring?.image_url || 
+                  ring?.imageUrl;
+
+                if (!currentRingId) {
+                  toast.error("Missing ring ID");
+                  return;
+                }
+                if (!tryonImageUrlRaw) {
+                  toast.error("Missing ring image for try-on (transparent PNG preferred)");
+                  return;
+                }
+
+                // Add cache-bust to prevent stale images
+                const fullImageUrl = tryonImageUrlRaw.startsWith('http') 
+                  ? tryonImageUrlRaw 
+                  : `${BACKEND_URL}${tryonImageUrlRaw}`;
+                
+                const tryonImageUrl = `${fullImageUrl}${fullImageUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+
+                // Clear any stale try-on data
+                sessionStorage.removeItem("phileon_tryon_capture");
+                sessionStorage.removeItem("phileon_tryon_ringId");
+                sessionStorage.removeItem("phileon_tryon_ringImageUrl");
+
+                // Store new try-on data
+                sessionStorage.setItem("phileon_tryon_ringId", currentRingId);
+                sessionStorage.setItem("phileon_tryon_ringImageUrl", tryonImageUrl);
+
+                console.log("[TRY-ON] Navigating with:", { ringId: currentRingId, imageUrl: tryonImageUrl });
+
+                // Navigate with explicit params
+                window.location.href = `/rings/${currentRingId}/try-on?ringId=${encodeURIComponent(currentRingId)}&ringImageUrl=${encodeURIComponent(tryonImageUrl)}`;
+              }}
+              className="w-full rounded-2xl bg-gradient-to-r from-[#C8A64B] to-[#B08E36] hover:from-[#B08E36] hover:to-[#9A7A2E] text-black font-semibold text-lg py-6 shadow-lg shadow-[rgba(200,166,75,0.3)] transition-all active:scale-[0.98]"
               data-testid="try-on-btn"
             >
               <Camera className="w-5 h-5 mr-2" />
