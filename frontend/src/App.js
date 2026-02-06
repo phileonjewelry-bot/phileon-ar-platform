@@ -10,9 +10,6 @@ import TryOnWeb from './components/TryOnWeb';
 import { Toaster } from './components/ui/sonner';
 import { toast } from 'sonner';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-export const API = `${BACKEND_URL}/api`;
-
 // Global session context
 export const SessionContext = React.createContext({
   sessionId: null,
