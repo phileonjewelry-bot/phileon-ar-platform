@@ -179,40 +179,6 @@ export default function TryOnWeb() {
       cancelled = true;
     };
   }, [ringId, ringImageUrl]);
-        const imgs = Array.isArray(data.images) ? data.images : [];
-        const primary = imgs
-          .slice()
-          .sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0))[0];
-
-        if (!primary || !primary.ar_png_url) {
-          // Hard block AR if we don't have a transparent processed PNG
-          setMsg("This ring image is still processing for AR. Please wait a moment and try again.");
-          setStatus("error");
-          return;
-        }
-
-        // Load processed PNG with alpha
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          ringImgRef.current = img;
-          setRingReady(true);
-        };
-        img.onerror = () => {
-          setMsg("Could not load the AR ring image (transparent PNG).");
-          setStatus("error");
-        };
-        img.src = `${BACKEND_URL}${primary.ar_png_url}`;
-      } catch (e) {
-        setMsg(e.message || "Failed to load ring");
-        setStatus("error");
-      }
-    }
-    loadRing();
-    return () => {
-      cancelled = true;
-    };
-  }, [ringId]);
 
   async function startCamera() {
     try {
