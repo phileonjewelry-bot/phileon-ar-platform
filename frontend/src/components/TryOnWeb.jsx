@@ -463,6 +463,11 @@ const TryOnWeb = () => {
             className="w-full h-full object-cover"
             data-testid="try-on-canvas"
           />
+          {/* Hidden overlay canvas for compositing during capture */}
+          <canvas
+            ref={overlayCanvasRef}
+            className="hidden"
+          />
 
           {!cameraActive && !permissionDenied && (
             <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
