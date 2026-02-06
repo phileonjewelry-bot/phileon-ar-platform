@@ -108,41 +108,6 @@ export default function TryOnWeb() {
     };
   }, [ringId]);
 
-  // Init MediaPipe
-  useEffect(() => {
-    let cancelled = false;
-    async function initVision() {
-      try {
-        const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm"
-        );
-
-        const hl = await HandLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath:
-              "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-            delegate: "GPU",
-          },
-          runningMode: "VIDEO",
-          numHands: 1,
-          minHandDetectionConfidence: 0.5,
-          minHandPresenceConfidence: 0.5,
-          minTrackingConfidence: 0.5,
-        });
-
-        if (cancelled) return;
-        handLandmarkerRef.current = hl;
-      } catch (e) {
-        setMsg("MediaPipe failed to initialize. Try reloading the page.");
-        setStatus("error");
-      }
-    }
-    initVision();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   async function startCamera() {
     try {
       setStatus("loading");
