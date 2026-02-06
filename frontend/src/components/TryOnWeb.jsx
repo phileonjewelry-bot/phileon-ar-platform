@@ -113,6 +113,13 @@ export default function TryOnWeb() {
       setStatus("loading");
       setMsg("");
 
+      // Debug: Check if getUserMedia is available
+      console.log("🎥 Camera Debug:");
+      console.log("- getUserMedia available:", !!navigator.mediaDevices?.getUserMedia);
+      console.log("- Running in iframe:", window.self !== window.top);
+      console.log("- Protocol:", window.location.protocol);
+      console.log("- Host:", window.location.host);
+
       const constraints = {
         audio: false,
         video: {
@@ -122,8 +129,17 @@ export default function TryOnWeb() {
         },
       };
 
+      console.log("- Requesting camera with constraints:", constraints);
+
       // 1. Request camera
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      console.log("✅ Camera stream acquired:", stream.id);
+      console.log("- Video tracks:", stream.getVideoTracks().map(t => ({
+        label: t.label,
+        enabled: t.enabled,
+        readyState: t.readyState
+      })));
+
       const video = videoRef.current;
       video.srcObject = stream;
 
@@ -131,21 +147,53 @@ export default function TryOnWeb() {
       await new Promise((resolve) => {
         video.onloadedmetadata = resolve;
       });
+      console.log("✅ Video metadata loaded:", video.videoWidth, "x", video.videoHeight);
 
       // 3. Play video
       await video.play();
+      console.log("✅ Video playing");
 
       // 4. NOW initialize MediaPipe (after video is ready)
       if (!handLandmarkerRef.current) {
         setMsg("Initializing hand tracking...");
         await initMediaPipe();
+        console.log("✅ MediaPipe initialized");
       }
 
       // 5. Start tracking loop
       setStatus("running");
       rafRef.current = requestAnimationFrame(loop);
+      console.log("✅ AR tracking started");
     } catch (e) {
-      setMsg("Camera permission denied or camera unavailable.");
+      console.error("❌ Camera error:", {
+        name: e.name,
+        message: e.message,
+        stack: e.stack
+      });
+
+      // Provide detailed error messages
+      let errorMsg = "Camera access failed. ";
+      
+      if (e.name === "NotAllowedError") {
+        errorMsg += "Camera permission denied. Please allow camera access in your browser settings.";
+      } else if (e.name === "NotFoundError") {
+        errorMsg += "No camera found on this device.";
+      } else if (e.name === "NotReadableError") {
+        errorMsg += "Camera is already in use by another application.";
+      } else if (e.name === "OverconstrainedError") {
+        errorMsg += "Camera does not support the requested settings.";
+      } else if (e.name === "SecurityError") {
+        errorMsg += "Camera blocked by browser security. This app must run in a secure context (HTTPS) and not in a restrictive iframe.";
+      } else {
+        errorMsg += e.message || "Unknown error";
+      }
+
+      // Add iframe detection warning
+      if (window.self !== window.top) {
+        errorMsg += "\n\n⚠️ IFRAME DETECTED: Camera access may be blocked by the preview environment. For full AR functionality, please access the app directly at its standalone URL.";
+      }
+
+      setMsg(errorMsg);
       setStatus("error");
     }
   }
