@@ -371,14 +371,14 @@ const TryOnWeb = () => {
     // Translate to ring position
     ctx.translate(x, y);
     
-    // Rotate based on finger angle
+    // Rotate based on finger angle (MCP -> PIP direction)
     ctx.rotate(angle);
     
     // Scale based on hand size (increased for better visibility)
     const ringWidth = 120 * scale;
     const ringHeight = 120 * scale;
     
-    // Draw ring image centered on finger
+    // Draw ring image centered and rotated
     ctx.drawImage(
       ring.ringImage,
       -ringWidth / 2,
