@@ -36,10 +36,67 @@ const UploadImages = () => {
 
   const handleFileSelect = (e) => {
     const files = Array.from(e.target.files);
-    setSelectedFiles(files);
+    
+    // Validate file types - reject JPG, require PNG
+    const invalidFiles = files.filter(file => {
+      const type = file.type.toLowerCase();
+      return type === 'image/jpeg' || type === 'image/jpg';
+    });
+    
+    if (invalidFiles.length > 0) {
+      toast.error('JPG not supported for AR try-on. Please upload transparent PNG images.');
+      return;
+    }
+    
+    // Check for PNG files
+    const pngFiles = files.filter(file => file.type === 'image/png');
+    if (pngFiles.length === 0) {
+      toast.error('Please upload PNG images for best AR try-on results.');
+      return;
+    }
+    
+    // Validate PNG has alpha channel
+    pngFiles.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          // Create canvas to check alpha channel
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          
+          try {
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imageData.data;
+            
+            // Check if any pixel has alpha < 255 (transparent)
+            let hasTransparency = false;
+            for (let i = 3; i < data.length; i += 4) {
+              if (data[i] < 255) {
+                hasTransparency = true;
+                break;
+              }
+            }
+            
+            if (!hasTransparency) {
+              toast.warning(`${file.name}: No transparency detected. For best AR results, use PNG with transparent background.`);
+            }
+          } catch (error) {
+            console.error('Error checking transparency:', error);
+          }
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    
+    setSelectedFiles(pngFiles);
 
     // Create preview URLs
-    const urls = files.map(file => URL.createObjectURL(file));
+    const urls = pngFiles.map(file => URL.createObjectURL(file));
     setPreviewUrls(urls);
   };
 
