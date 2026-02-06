@@ -585,7 +585,7 @@ const TryOnWeb = () => {
           
           {!handDetected && (
             <p className="text-center text-white/70 text-sm mt-2">
-              Position your hand to enable capture
+              Show back of hand • Fingers relaxed and slightly spread
             </p>
           )}
         </div>
