@@ -471,7 +471,7 @@ export default function TryOnWeb() {
   }
 
   return (
-    <div className="min-h-screen bg-black">
+    <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111]">
       {/* Hidden video element - always rendered so ref is available */}
       <video ref={videoRef} playsInline muted className="hidden" />
       
