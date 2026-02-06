@@ -759,18 +759,27 @@ export default function TryOnWeb() {
           <div className="fixed bottom-4 left-0 right-0 z-50 px-4 pb-safe pointer-events-none">
             <div className="mx-auto flex max-w-2xl gap-3 pointer-events-auto">
               <button
+                type="button"
                 onClick={switchCamera}
+                onPointerUp={switchCamera}
+                onTouchEnd={switchCamera}
                 className="flex w-16 items-center justify-center rounded-full bg-[rgba(10,10,10,0.8)] backdrop-blur-md border border-[rgba(200,166,75,0.3)] p-3.5 hover:bg-[rgba(20,20,20,0.9)] transition-all shadow-lg active:scale-95"
                 title="Switch camera"
+                style={{ position: 'relative', zIndex: 10000 }}
               >
                 <span className="text-2xl">🔄</span>
               </button>
 
               <button
-                onClick={captureAndContinue}
-                className="flex-1 rounded-full bg-gradient-to-r from-[#C8A64B] to-[#B08E36] p-4 text-base font-semibold text-black hover:from-[#B08E36] hover:to-[#9A7A2E] transition-all active:scale-95 shadow-xl shadow-[rgba(200,166,75,0.4)]"
+                type="button"
+                onClick={handleCapture}
+                onPointerUp={handleCapture}
+                onTouchEnd={handleCapture}
+                disabled={isCapturing}
+                className="flex-1 rounded-full bg-gradient-to-r from-[#C8A64B] to-[#B08E36] p-4 text-base font-semibold text-black hover:from-[#B08E36] hover:to-[#9A7A2E] transition-all active:scale-95 shadow-xl shadow-[rgba(200,166,75,0.4)] disabled:opacity-50"
+                style={{ position: 'relative', zIndex: 10000 }}
               >
-                <span className="text-lg">📸</span> Capture & Continue
+                <span className="text-lg">📸</span> {isCapturing ? "Capturing..." : "Capture & Continue"}
               </button>
             </div>
 
