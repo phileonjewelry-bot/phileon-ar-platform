@@ -516,6 +516,11 @@ export default function TryOnWeb() {
     rafRef.current = requestAnimationFrame(loop);
   }
 
+  // Helper: Convert canvas to JPEG blob
+  async function canvasToJpegBlob(canvas, quality = 0.82) {
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  }
+
   // TAP-PROOF CAPTURE HANDLER (Android Chrome safe)
   const handleCapture = async (e) => {
     try {
@@ -569,28 +574,59 @@ export default function TryOnWeb() {
       // 2) Draw AR overlay (ring)
       ctx.drawImage(displayCanvas, 0, 0, w, h);
 
-      // 3) Encode to PNG
-      const png = captureCanvas.toDataURL("image/png", 0.95);
+      // 3) Encode to JPEG blob (smaller than PNG, avoids quota)
+      const id = ringId || new URLSearchParams(window.location.search).get("ringId") || "";
+      if (!id) throw new Error("Missing ring ID");
 
-      if (!png || png.length < 2000) {
-        throw new Error("Empty capture");
+      const blob = await canvasToJpegBlob(captureCanvas, 0.82);
+      if (!blob) throw new Error("Failed to encode capture");
+
+      safeToast("Uploading…");
+
+      // 4) Upload to backend (NO sessionStorage of huge dataURL)
+      const form = new FormData();
+      form.append("ring_id", id);
+      form.append("file", blob, "tryon.jpg");
+
+      const res = await fetch(`${API}/tryon-capture`, {
+        method: "POST",
+        body: form,
+      });
+
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(`Upload failed (${res.status}): ${errorText}`);
       }
 
-      // Persist for ring profile
-      const id = ringId || new URLSearchParams(window.location.search).get("ringId") || "";
-      sessionStorage.setItem(`tryon_${id}`, png);
-      sessionStorage.setItem(`tryon_done_${id}`, "1");
+      const json = await res.json();
+      if (!json?.ok) throw new Error("Upload failed (bad response)");
 
-      console.log("[CAPTURE] Saved to sessionStorage, size:", png.length);
+      console.log("[CAPTURE] Upload success:", json);
+
+      // 5) Store ONLY tiny metadata (safe for quota)
+      try {
+        sessionStorage.setItem(
+          `tryon_last_${id}`,
+          JSON.stringify({
+            url: json.url,
+            captureId: json.captureId,
+            ts: Date.now()
+          })
+        );
+        sessionStorage.setItem(`tryon_done_${id}`, "1");
+      } catch (e) {
+        // Even if storage is full, capture still succeeded
+        console.warn("Storage write skipped:", e);
+      }
 
       safeToast("Saved ✅ Returning…");
 
       // Stop camera before navigation
       stopCamera();
 
-      // Navigate back to ring profile
+      // Navigate back to ring profile with captureId
       setTimeout(() => {
-        window.location.href = `/rings/${id}?captured=1&ts=${Date.now()}`;
+        window.location.href = `/rings/${id}?captured=1&captureId=${encodeURIComponent(json.captureId)}&ts=${Date.now()}`;
       }, 500);
 
     } catch (err) {
