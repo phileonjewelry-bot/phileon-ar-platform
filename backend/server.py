@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Form, Header
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -12,6 +12,10 @@ import logging
 import uuid
 import shutil
 import mimetypes
+from PIL import Image
+import io
+import requests
+from rembg import remove
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -21,12 +25,15 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create uploads directory
+# Create uploads directory structure
 UPLOADS_DIR = ROOT_DIR / "uploads"
 RINGS_DIR = UPLOADS_DIR / "rings"
 SESSIONS_DIR = UPLOADS_DIR / "sessions"
 RINGS_DIR.mkdir(parents=True, exist_ok=True)
 SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+
+# Remove.bg API key (optional, will fallback to rembg)
+REMOVE_BG_API_KEY = os.environ.get('REMOVE_BG_API_KEY')
 
 # Create the main app without a prefix
 app = FastAPI()
@@ -44,6 +51,13 @@ logger = logging.getLogger(__name__)
 
 # ============= MODELS =============
 
+class RingImage(BaseModel):
+    original_url: str
+    ar_png_url: str
+    order: int
+    is_primary: bool = False
+
+
 class Ring(BaseModel):
     model_config = ConfigDict(extra="ignore")
     
@@ -54,7 +68,7 @@ class Ring(BaseModel):
     currency: Literal["USD", "CAD"]
     status: Literal["draft", "active", "archived"] = "draft"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    image_urls: List[str] = Field(default_factory=list)
+    images: List[RingImage] = Field(default_factory=list)
 
 
 class RingCreate(BaseModel):
@@ -112,6 +126,122 @@ async def validate_session(session_id: str) -> bool:
     return session is not None
 
 
+def remove_background_removebg(input_bytes: bytes) -> Optional[bytes]:
+    """Remove background using remove.bg API (if API key available)"""
+    if not REMOVE_BG_API_KEY:
+        return None
+    
+    try:
+        logger.info("Attempting background removal with remove.bg API")
+        response = requests.post(
+            'https://api.remove.bg/v1.0/removebg',
+            files={'image_file': input_bytes},
+            data={'size': 'auto'},
+            headers={'X-Api-Key': REMOVE_BG_API_KEY},
+            timeout=30
+        )
+        
+        if response.status_code == 200:
+            logger.info("✅ Background removed successfully with remove.bg")
+            return response.content
+        else:
+            logger.warning(f"remove.bg failed: {response.status_code} - {response.text}")
+            return None
+    except Exception as e:
+        logger.error(f"remove.bg error: {e}")
+        return None
+
+
+def remove_background_rembg(input_bytes: bytes) -> bytes:
+    """Remove background using local rembg (fallback)"""
+    logger.info("Using local rembg for background removal")
+    output_bytes = remove(input_bytes)
+    logger.info("✅ Background removed successfully with rembg")
+    return output_bytes
+
+
+async def process_ring_image(ring_id: str, uploaded_file: UploadFile, order: int) -> dict:
+    """
+    Process uploaded ring image:
+    1. Save original
+    2. Convert to PNG
+    3. Remove background
+    4. Save AR PNG
+    Returns dict with original_url and ar_png_url
+    """
+    file_id = str(uuid.uuid4())
+    original_ext = Path(uploaded_file.filename).suffix or '.jpg'
+    
+    # Create directories
+    ring_dir = RINGS_DIR / ring_id
+    original_dir = ring_dir / "original"
+    tmp_dir = ring_dir / "tmp"
+    ar_dir = ring_dir / "ar"
+    
+    original_dir.mkdir(parents=True, exist_ok=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    ar_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Step A: Save original file
+    original_filename = f"{file_id}{original_ext}"
+    original_path = original_dir / original_filename
+    
+    content = await uploaded_file.read()
+    with open(original_path, "wb") as f:
+        f.write(content)
+    
+    logger.info(f"Saved original: {original_path}")
+    
+    # Step B: Convert to PNG (temp)
+    tmp_filename = f"{file_id}.png"
+    tmp_path = tmp_dir / tmp_filename
+    
+    try:
+        img = Image.open(io.BytesIO(content))
+        
+        # Convert to RGB if necessary (for RGBA, CMYK, etc.)
+        if img.mode in ('RGBA', 'LA', 'P'):
+            # Keep alpha channel for now
+            img = img.convert('RGBA')
+        elif img.mode != 'RGB':
+            img = img.convert('RGB')
+        
+        img.save(tmp_path, 'PNG')
+        logger.info(f"Converted to PNG: {tmp_path}")
+    except Exception as e:
+        logger.error(f"Error converting image: {e}")
+        raise HTTPException(status_code=400, detail=f"Invalid image file: {e}")
+    
+    # Step C: Remove background
+    with open(tmp_path, 'rb') as f:
+        png_bytes = f.read()
+    
+    # Try remove.bg first, fallback to rembg
+    transparent_bytes = remove_background_removebg(png_bytes)
+    if transparent_bytes is None:
+        transparent_bytes = remove_background_rembg(png_bytes)
+    
+    # Step D: Save AR PNG
+    ar_filename = f"{file_id}.png"
+    ar_path = ar_dir / ar_filename
+    
+    with open(ar_path, 'wb') as f:
+        f.write(transparent_bytes)
+    
+    logger.info(f"Saved AR PNG: {ar_path}")
+    
+    # Generate URLs
+    original_url = get_asset_url(f"rings/{ring_id}/original/{original_filename}")
+    ar_png_url = get_asset_url(f"rings/{ring_id}/ar/{ar_filename}")
+    
+    return {
+        "original_url": original_url,
+        "ar_png_url": ar_png_url,
+        "order": order,
+        "is_primary": False
+    }
+
+
 # ============= RING ENDPOINTS =============
 
 @api_router.post("/rings", response_model=Ring)
@@ -123,6 +253,7 @@ async def create_ring(ring_data: RingCreate):
     # Convert to dict and serialize datetime
     doc = ring.model_dump()
     doc['created_at'] = doc['created_at'].isoformat()
+    doc['images'] = []  # Start with empty images
     
     await db.rings.insert_one(doc)
     logger.info(f"Created ring: {ring.id}")
@@ -142,6 +273,9 @@ async def get_rings(status: Optional[str] = None):
     for ring in rings:
         if isinstance(ring['created_at'], str):
             ring['created_at'] = datetime.fromisoformat(ring['created_at'])
+        # Ensure images field exists
+        if 'images' not in ring:
+            ring['images'] = []
     
     return rings
 
@@ -158,6 +292,10 @@ async def get_ring(ring_id: str):
     if isinstance(ring['created_at'], str):
         ring['created_at'] = datetime.fromisoformat(ring['created_at'])
     
+    # Ensure images field exists
+    if 'images' not in ring:
+        ring['images'] = []
+    
     return ring
 
 
@@ -169,13 +307,21 @@ async def update_ring(ring_id: str, ring_data: RingUpdate):
     if not existing_ring:
         raise HTTPException(status_code=404, detail="Ring not found")
     
-    # Validate: Cannot publish ring without images
+    # Validate: Cannot publish ring without images that have ar_png_url
     if ring_data.status == "active":
-        current_images = existing_ring.get('image_urls', [])
+        current_images = existing_ring.get('images', [])
         if not current_images or len(current_images) == 0:
             raise HTTPException(
                 status_code=400,
                 detail="Cannot publish ring without images. Please upload at least one image first."
+            )
+        
+        # Check if all images have ar_png_url
+        missing_ar = [img for img in current_images if not img.get('ar_png_url')]
+        if missing_ar:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot publish ring. Some images are still processing. Please wait for processing to complete."
             )
     
     # Only update provided fields
@@ -192,6 +338,9 @@ async def update_ring(ring_id: str, ring_data: RingUpdate):
     if isinstance(updated_ring['created_at'], str):
         updated_ring['created_at'] = datetime.fromisoformat(updated_ring['created_at'])
     
+    if 'images' not in updated_ring:
+        updated_ring['images'] = []
+    
     logger.info(f"Updated ring: {ring_id}")
     return updated_ring
 
@@ -204,7 +353,7 @@ async def delete_ring(ring_id: str):
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Ring not found")
     
-    # Delete associated images
+    # Delete associated files
     ring_dir = RINGS_DIR / ring_id
     if ring_dir.exists():
         shutil.rmtree(ring_dir)
@@ -217,79 +366,96 @@ async def delete_ring(ring_id: str):
 
 @api_router.post("/rings/{ring_id}/images")
 async def upload_ring_images(ring_id: str, files: List[UploadFile] = File(...)):
-    """Upload images for a ring"""
+    """Upload and process images for a ring (automatic background removal)"""
     # Check if ring exists
     ring = await db.rings.find_one({"id": ring_id}, {"_id": 0})
     if not ring:
         raise HTTPException(status_code=404, detail="Ring not found")
     
-    # Create ring directory
-    ring_dir = RINGS_DIR / ring_id
-    ring_dir.mkdir(parents=True, exist_ok=True)
+    current_images = ring.get('images', [])
+    next_order = len(current_images)
     
-    uploaded_urls = []
+    processed_images = []
     
-    for file in files:
-        # Generate unique filename
-        file_ext = Path(file.filename).suffix
-        file_id = str(uuid.uuid4())
-        filename = f"{file_id}{file_ext}"
-        file_path = ring_dir / filename
-        
-        # Save file
-        with open(file_path, "wb") as buffer:
-            content = await file.read()
-            buffer.write(content)
-        
-        # Generate URL
-        asset_path = f"rings/{ring_id}/{filename}"
-        asset_url = get_asset_url(asset_path)
-        uploaded_urls.append(asset_url)
-        
-        logger.info(f"Uploaded image for ring {ring_id}: {filename}")
+    for i, file in enumerate(files):
+        try:
+            # Process image (save original, remove background, save AR PNG)
+            image_data = await process_ring_image(ring_id, file, next_order + i)
+            
+            # Set first image as primary if no primary exists
+            if not current_images and i == 0:
+                image_data['is_primary'] = True
+            
+            processed_images.append(image_data)
+            logger.info(f"Processed image {i+1}/{len(files)} for ring {ring_id}")
+        except Exception as e:
+            logger.error(f"Error processing image {file.filename}: {e}")
+            # Continue with other files
+            continue
     
-    # Update ring with new image URLs
-    current_images = ring.get('image_urls', [])
-    updated_images = current_images + uploaded_urls
+    if not processed_images:
+        raise HTTPException(status_code=500, detail="Failed to process any images")
+    
+    # Update ring with new images
+    updated_images = current_images + processed_images
     
     await db.rings.update_one(
         {"id": ring_id},
-        {"$set": {"image_urls": updated_images}}
+        {"$set": {"images": updated_images}}
     )
     
     return {
-        "message": f"Uploaded {len(files)} image(s)",
-        "image_urls": uploaded_urls
+        "message": f"Uploaded and processed {len(processed_images)} image(s)",
+        "images": processed_images
     }
 
 
-@api_router.delete("/rings/{ring_id}/images")
-async def delete_ring_image(ring_id: str, image_url: str):
+@api_router.delete("/rings/{ring_id}/images/{image_order}")
+async def delete_ring_image(ring_id: str, image_order: int):
     """Delete a specific image from a ring"""
     ring = await db.rings.find_one({"id": ring_id}, {"_id": 0})
     if not ring:
         raise HTTPException(status_code=404, detail="Ring not found")
     
-    current_images = ring.get('image_urls', [])
-    if image_url not in current_images:
+    current_images = ring.get('images', [])
+    
+    # Find image by order
+    image_to_delete = None
+    for img in current_images:
+        if img['order'] == image_order:
+            image_to_delete = img
+            break
+    
+    if not image_to_delete:
         raise HTTPException(status_code=404, detail="Image not found")
     
-    # Extract filename from URL
-    filename = image_url.split('/')[-1]
-    file_path = RINGS_DIR / ring_id / filename
+    # Delete files
+    # Extract filename from URLs and delete
+    for url_key in ['original_url', 'ar_png_url']:
+        url = image_to_delete.get(url_key, '')
+        if url:
+            # URL format: /api/assets/rings/{ring_id}/{type}/{filename}
+            parts = url.split('/')
+            if len(parts) >= 2:
+                filename = parts[-1]
+                img_type = parts[-2]  # 'original' or 'ar'
+                file_path = RINGS_DIR / ring_id / img_type / filename
+                if file_path.exists():
+                    file_path.unlink()
     
-    # Delete file if it exists
-    if file_path.exists():
-        file_path.unlink()
+    # Remove from images array
+    updated_images = [img for img in current_images if img['order'] != image_order]
     
-    # Update ring
-    updated_images = [url for url in current_images if url != image_url]
+    # Reorder remaining images
+    for i, img in enumerate(updated_images):
+        img['order'] = i
+    
     await db.rings.update_one(
         {"id": ring_id},
-        {"$set": {"image_urls": updated_images}}
+        {"$set": {"images": updated_images}}
     )
     
-    logger.info(f"Deleted image from ring {ring_id}: {filename}")
+    logger.info(f"Deleted image (order {image_order}) from ring {ring_id}")
     return {"message": "Image deleted successfully"}
 
 
@@ -447,12 +613,12 @@ async def share_ring(share_data: ShareRequest):
 
 @api_router.get("/")
 async def root():
-    return {"message": "Phileon API - Ring Try-On System"}
+    return {"message": "Phileon API - Ring Try-On System with Auto Background Removal"}
 
 
 @api_router.get("/health")
 async def health_check():
-    return {"status": "healthy"}
+    return {"status": "healthy", "background_removal": "rembg + remove.bg"}
 
 
 # Include the router in the main app
