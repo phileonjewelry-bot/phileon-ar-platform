@@ -704,12 +704,12 @@ export default function TryOnWeb() {
             <canvas ref={canvasRef} className="h-full w-full" style={{ transformOrigin: 'center' }} />
           </div>
 
-          {/* Controls */}
-          <div className="fixed bottom-4 left-0 right-0 z-30 px-4 pb-safe">
-            <div className="mx-auto flex max-w-2xl gap-3">
+          {/* Controls - Higher z-index to ensure clickability */}
+          <div className="fixed bottom-4 left-0 right-0 z-50 px-4 pb-safe pointer-events-none">
+            <div className="mx-auto flex max-w-2xl gap-3 pointer-events-auto">
               <button
                 onClick={switchCamera}
-                className="flex w-16 items-center justify-center rounded-full bg-[rgba(10,10,10,0.8)] backdrop-blur-md border border-[rgba(200,166,75,0.3)] p-3.5 hover:bg-[rgba(20,20,20,0.9)] transition-all shadow-lg"
+                className="flex w-16 items-center justify-center rounded-full bg-[rgba(10,10,10,0.8)] backdrop-blur-md border border-[rgba(200,166,75,0.3)] p-3.5 hover:bg-[rgba(20,20,20,0.9)] transition-all shadow-lg active:scale-95"
                 title="Switch camera"
               >
                 <span className="text-2xl">🔄</span>
@@ -717,13 +717,13 @@ export default function TryOnWeb() {
 
               <button
                 onClick={captureAndContinue}
-                className="flex-1 rounded-full bg-gradient-to-r from-[#C8A64B] to-[#B08E36] p-4 text-base font-semibold text-black hover:from-[#B08E36] hover:to-[#9A7A2E] transition-all active:scale-[0.98] shadow-xl shadow-[rgba(200,166,75,0.4)]"
+                className="flex-1 rounded-full bg-gradient-to-r from-[#C8A64B] to-[#B08E36] p-4 text-base font-semibold text-black hover:from-[#B08E36] hover:to-[#9A7A2E] transition-all active:scale-95 shadow-xl shadow-[rgba(200,166,75,0.4)]"
               >
                 <span className="text-lg">📸</span> Capture & Continue
               </button>
             </div>
 
-            <div className="mx-auto mt-3 max-w-2xl text-center">
+            <div className="mx-auto mt-3 max-w-2xl text-center pointer-events-none">
               <p className="text-white/60 text-xs tracking-wide">
                 Position your hand • Ring finger visible
               </p>
