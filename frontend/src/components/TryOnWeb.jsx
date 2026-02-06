@@ -288,12 +288,21 @@ const TryOnWeb = () => {
     if (!ring.ringImage.complete) return;
 
     ctx.save();
+    
+    // Enable alpha blending for transparent PNGs
+    ctx.globalCompositeOperation = 'source-over';
+    
+    // Translate to ring position
     ctx.translate(x, y);
+    
+    // Rotate based on finger angle
     ctx.rotate(angle);
     
-    const ringWidth = 100 * scale;
-    const ringHeight = 100 * scale;
+    // Scale based on hand size (increased for better visibility)
+    const ringWidth = 120 * scale;
+    const ringHeight = 120 * scale;
     
+    // Draw ring image centered on finger
     ctx.drawImage(
       ring.ringImage,
       -ringWidth / 2,
