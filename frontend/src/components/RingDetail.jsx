@@ -630,6 +630,172 @@ const RingDetail = () => {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Try-On Gallery Section - BLACK/GOLD */}
+            <Card className="bg-[#101013] border border-white/10">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-white">Try-On Gallery</CardTitle>
+                  <Button
+                    onClick={() => {
+                      const currentRingId = ring?._id || ring?.id || ringId;
+                      const tryonImageUrlRaw = 
+                        ring?.images?.[0]?.ar_png_url ||
+                        ring?.tryon_png_url || 
+                        ring?.transparent_png_url || 
+                        ring?.processed_image_url || 
+                        ring?.images?.[0]?.original_url ||
+                        ring?.image_url || 
+                        ring?.imageUrl;
+
+                      if (!tryonImageUrlRaw) {
+                        toast.error("No ring image available for try-on");
+                        return;
+                      }
+
+                      const fullImageUrl = tryonImageUrlRaw.startsWith('http') 
+                        ? tryonImageUrlRaw 
+                        : `${BACKEND_URL}${tryonImageUrlRaw}`;
+                      
+                      const tryonImageUrl = `${fullImageUrl}${fullImageUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+
+                      sessionStorage.removeItem("phileon_tryon_capture");
+                      sessionStorage.removeItem("phileon_tryon_ringId");
+                      sessionStorage.removeItem("phileon_tryon_ringImageUrl");
+
+                      sessionStorage.setItem("phileon_tryon_ringId", currentRingId);
+                      sessionStorage.setItem("phileon_tryon_ringImageUrl", tryonImageUrl);
+
+                      window.location.href = `/rings/${currentRingId}/try-on?ringId=${encodeURIComponent(currentRingId)}&ringImageUrl=${encodeURIComponent(tryonImageUrl)}`;
+                    }}
+                    className="bg-[#C9A227] hover:bg-[#B08E36] text-black"
+                  >
+                    <Camera className="w-4 h-4 mr-2" />
+                    Try On
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {latestCaptureUrl ? (
+                  <div className="space-y-4">
+                    <div className="bg-black/40 border border-white/10 rounded-2xl p-3">
+                      <div className="text-sm text-white/70 mb-2">Latest capture</div>
+                      <img
+                        src={latestCaptureUrl}
+                        alt="Try-on capture"
+                        className="w-full rounded-xl border border-white/10"
+                      />
+                    </div>
+
+                    {tryonGallery.length > 1 && (
+                      <div className="flex gap-3 overflow-x-auto pb-2">
+                        {tryonGallery.slice().reverse().map((c) => (
+                          <img
+                            key={c.id}
+                            src={`${BACKEND_URL}${c.url}`}
+                            className="h-20 w-20 rounded-xl border border-white/10 object-cover flex-shrink-0"
+                            alt="capture"
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="bg-black/40 border border-white/10 rounded-2xl p-4 text-white/70 text-center">
+                    No try-on captures yet. Tap <span className="text-[#C9A227] font-semibold">Try On</span> to start.
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Quote Panel - BLACK/GOLD */}
+            {showQuote && (
+              <Card className="bg-[#101013] border border-white/10">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-[#C9A227] font-semibold tracking-[.15em] text-xs">PHILEON</div>
+                      <CardTitle className="text-white mt-1">Request a Quote</CardTitle>
+                      <CardDescription className="text-white/70">
+                        We'll email you a receipt and follow up fast.
+                      </CardDescription>
+                    </div>
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowQuote(false)}
+                      className="border-white/15 text-white/80"
+                    >
+                      Close
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {quoteDone ? (
+                    <div className="bg-black/40 border border-[#C9A227]/30 rounded-2xl p-4">
+                      <div className="text-[#C9A227] font-semibold">Submitted ✅</div>
+                      <div className="text-white/80 mt-1 text-sm">
+                        Receipt sent to the client. Lead sent to Phileon inbox.
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid md:grid-cols-2 gap-3">
+                        <Input
+                          className="bg-black/40 border-white/10 text-white"
+                          placeholder="Client name (optional)"
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                        />
+                        <Input
+                          type="email"
+                          className="bg-black/40 border-white/10 text-white"
+                          placeholder="Client email (required)"
+                          value={clientEmail}
+                          onChange={(e) => setClientEmail(e.target.value)}
+                        />
+                      </div>
+
+                      <Input
+                        className="bg-black/40 border-white/10 text-white"
+                        placeholder="Phone (optional)"
+                        value={clientPhone}
+                        onChange={(e) => setClientPhone(e.target.value)}
+                      />
+
+                      <Textarea
+                        className="bg-black/40 border-white/10 text-white min-h-[110px]"
+                        placeholder="Notes (optional) — size changes, budget, timeline, anything."
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                      />
+
+                      <Button
+                        onClick={submitQuote}
+                        disabled={submitting}
+                        className="w-full bg-[#C9A227] hover:bg-[#B08E36] text-black font-semibold"
+                      >
+                        {submitting ? "Submitting…" : "Submit Quote Request"}
+                      </Button>
+
+                      {!latestCapture?.url && (
+                        <div className="text-xs text-white/60 text-center">
+                          Tip: Capture a Try-On first so the request includes the photo.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {!showQuote && (
+              <Button
+                onClick={() => setShowQuote(true)}
+                className="w-full bg-[#C9A227] hover:bg-[#B08E36] text-black font-semibold"
+              >
+                Request a Quote
+              </Button>
+            )}
           </div>
         </div>
       </div>
