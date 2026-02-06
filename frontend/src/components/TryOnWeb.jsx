@@ -338,15 +338,15 @@ export default function TryOnWeb() {
         const baseCanvas = landmarkToCanvas(base, cw, ch);
         const midCanvas = landmarkToCanvas(mid, cw, ch);
 
-        // 1. POSITION: Center between base and middle joint
-        const rawX = (baseCanvas.x + midCanvas.x) / 2;
-        const rawY = (baseCanvas.y + midCanvas.y) / 2;
+        // 1. POSITION: Shift toward fingertip for better ring centering
+        const rawX = baseCanvas.x + (midCanvas.x - baseCanvas.x) * TIP_OFFSET;
+        const rawY = baseCanvas.y + (midCanvas.y - baseCanvas.y) * TIP_OFFSET;
 
-        // 2. SCALE: Based on finger length (distance between base and mid)
+        // 2. SCALE: Based on finger length with realistic multiplier
         const dx = midCanvas.x - baseCanvas.x;
         const dy = midCanvas.y - baseCanvas.y;
         const fingerLength = Math.sqrt(dx * dx + dy * dy);
-        const rawScale = fingerLength * 2.2;  // Realistic ring size
+        const rawScale = fingerLength * SCALE_MULTIPLIER;  // 1.4x = realistic jewelry size
 
         // 3. ROTATION: Angle from finger direction (base → middle)
         let rawAngle = Math.atan2(dy, dx);
