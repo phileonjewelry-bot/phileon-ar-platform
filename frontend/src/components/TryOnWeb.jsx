@@ -36,10 +36,11 @@ export default function TryOnWeb() {
     lastSeenTs: 0,
   });
 
-  // Production-grade parameters - OPTIMIZED FOR REALISTIC RING SIZE
-  const SMOOTHING = 0.75;       // Higher = smoother (0.75 = very stable)
+  // Production-grade parameters - PHILEON LUXURY STANDARDS
+  const SMOOTHING = 0.8;        // Higher = smoother (0.8 = very stable, minimal jitter)
   const HOLD_MS = 350;          // Hold last position briefly when hand disappears
-  const SCALE_MULTIPLIER = 2.2; // Ring size relative to finger length (REALISTIC SIZE)
+  const SCALE_MULTIPLIER = 1.4; // Ring size relative to finger length (REALISTIC SIZE: 1.2-1.6 range)
+  const TIP_OFFSET = 0.35;      // Position offset toward fingertip for better centering
 
   const isFrontCamera = useMemo(() => facingMode === "user", [facingMode]);
 
