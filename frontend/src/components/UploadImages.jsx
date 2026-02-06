@@ -188,7 +188,9 @@ const UploadImages = () => {
             <CardDescription>
               Step 2 of 3: Add images for {ring?.name}
               <br />
-              <span className="text-purple-600 font-medium">💡 Tip: Use PNG images with transparent backgrounds for best AR try-on results</span>
+              <span className="text-purple-600 font-medium">💡 Required: PNG images with transparent backgrounds</span>
+              <br />
+              <span className="text-red-600 font-medium text-sm">⚠️ JPG not supported for AR try-on (no transparency)</span>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
