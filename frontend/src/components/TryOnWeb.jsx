@@ -613,8 +613,33 @@ export default function TryOnWeb() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111]">
+      {/* Toast Feedback Overlay */}
+      {toast && (
+        <div style={{
+          position: "fixed",
+          left: "50%",
+          transform: "translateX(-50%)",
+          bottom: "110px",
+          zIndex: 20000,
+          background: "rgba(0,0,0,0.75)",
+          color: "white",
+          padding: "10px 14px",
+          borderRadius: "14px",
+          fontSize: "14px",
+          pointerEvents: "none"
+        }}>
+          {toast}
+        </div>
+      )}
+      
       {/* Hidden video element - always rendered so ref is available */}
-      <video ref={videoRef} playsInline muted className="hidden" />
+      <video 
+        ref={videoRef} 
+        playsInline 
+        muted 
+        className="hidden"
+        style={{ pointerEvents: "none" }}
+      />
       
       {/* Hidden capture canvas for final composite */}
       <canvas ref={captureCanvasRef} style={{ display: 'none' }} />
