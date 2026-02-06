@@ -93,11 +93,37 @@ export default function TryOnWeb() {
     }
   }, []);
 
-  // Fetch ring + ensure we use AR PNG (NOT original JPG)
+  // Fetch ring + load ring image with cache-bust
   useEffect(() => {
     let cancelled = false;
+    
     async function loadRing() {
       try {
+        console.log("[RING] Loading ring:", ringId);
+        
+        // If we have ringImageUrl directly from params, use it
+        if (ringImageUrl) {
+          console.log("[RING] Using provided ringImageUrl:", ringImageUrl);
+          setRing({ _id: ringId, ringImageUrl });
+          
+          // Load the image
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            if (cancelled) return;
+            ringImgRef.current = img;
+            setRingReady(true);
+            console.log("[RING] Image loaded successfully");
+          };
+          img.onerror = (e) => {
+            console.error("[RING] Image load failed:", e);
+            setMsg("Ring image failed to load. Please try again.");
+          };
+          img.src = ringImageUrl;
+          return;
+        }
+
+        // Fallback: fetch ring from API
         const res = await fetch(`${API}/rings/${ringId}`);
         if (!res.ok) throw new Error(`Failed to load ring (${res.status})`);
         const data = await res.json();
@@ -105,7 +131,54 @@ export default function TryOnWeb() {
 
         setRing(data);
 
-        // IMPORTANT: Prefer processed PNGs
+        // IMPORTANT: Prefer processed PNGs with cache-bust
+        const pngUrl = 
+          data.images?.[0]?.ar_png_url ||
+          data.tryon_png_url ||
+          data.transparent_png_url ||
+          data.processed_image_url ||
+          data.images?.[0]?.original_url ||
+          data.image_url;
+
+        if (!pngUrl) {
+          throw new Error("No ring image available");
+        }
+
+        const fullUrl = pngUrl.startsWith('http') ? pngUrl : `${BACKEND_URL}${pngUrl}`;
+        const imageUrlWithCacheBust = `${fullUrl}${fullUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+
+        console.log("[RING] Loading image from API:", imageUrlWithCacheBust);
+
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          if (cancelled) return;
+          ringImgRef.current = img;
+          setRingReady(true);
+          console.log("[RING] Image loaded successfully from API");
+        };
+        img.onerror = (e) => {
+          console.error("[RING] Image load failed:", e);
+          setMsg("Ring image failed to load. Please try again.");
+        };
+        img.src = imageUrlWithCacheBust;
+      } catch (e) {
+        console.error("[RING] Load error:", e);
+        if (!cancelled) {
+          setMsg(e.message || "Failed to load ring");
+        }
+      }
+    }
+
+    if (ringId) {
+      setRingReady(false);
+      loadRing();
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ringId, ringImageUrl]);
         const imgs = Array.isArray(data.images) ? data.images : [];
         const primary = imgs
           .slice()
