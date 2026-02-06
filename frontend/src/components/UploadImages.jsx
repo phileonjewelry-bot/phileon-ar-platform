@@ -8,8 +8,6 @@ import { Label } from './ui/label';
 import { ArrowLeft, Upload, X, CheckCircle, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-
 const UploadImages = () => {
   const { ringId } = useParams();
   const navigate = useNavigate();
