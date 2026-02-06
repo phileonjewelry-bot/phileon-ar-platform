@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useRef, useContext } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { API, SessionContext } from '../App';
+import { API, BACKEND_URL } from '../config';
+import { SessionContext } from '../App';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
 import { Badge } from './ui/badge';
 import { ArrowLeft, Camera, SwitchCamera, CheckCircle, AlertCircle, Hand } from 'lucide-react';
 import { toast } from 'sonner';
 import { HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
 const TryOnWeb = () => {
   const { ringId } = useParams();
