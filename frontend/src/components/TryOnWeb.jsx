@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { HandLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { API, BACKEND_URL } from '../config';
 import { SessionContext } from '../App';
+import { Camera } from 'lucide-react';
 
 function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
