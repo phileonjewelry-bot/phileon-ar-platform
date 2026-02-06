@@ -402,7 +402,7 @@ const RingDetail = () => {
                     {ring?.status}
                   </Badge>
                 </div>
-                <div className="text-3xl font-bold text-purple-600 mt-2">
+                <div className="text-3xl font-bold text-[#C9A227] mt-2">
                   {editing ? (
                     <div className="flex gap-2">
                       <Input
@@ -472,7 +472,7 @@ const RingDetail = () => {
                     <div className="flex gap-2">
                       <Button
                         onClick={handleUpdate}
-                        className="flex-1 bg-purple-600"
+                        className="flex-1 bg-[#C9A227]"
                         data-testid="save-changes-btn"
                       >
                         <Save className="w-4 h-4 mr-2" />
@@ -620,7 +620,7 @@ const RingDetail = () => {
                   <Button
                     onClick={handleRequestQuote}
                     disabled={!sessionId}
-                    className="w-full bg-purple-600"
+                    className="w-full bg-[#C9A227]"
                     data-testid="request-quote-btn"
                   >
                     <Mail className="w-4 h-4 mr-2" />
