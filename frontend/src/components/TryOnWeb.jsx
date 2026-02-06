@@ -478,6 +478,9 @@ export default function TryOnWeb() {
 
   return (
     <div className="min-h-screen bg-black">
+      {/* Hidden video element - always rendered so ref is available */}
+      <video ref={videoRef} playsInline muted className="hidden" />
+      
       {/* Idle/Start Screen - Premium UI */}
       {status === "idle" && (
         <div className="min-h-screen bg-black flex items-center justify-center px-4">
