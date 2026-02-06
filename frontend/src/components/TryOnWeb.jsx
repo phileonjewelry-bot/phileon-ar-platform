@@ -343,83 +343,92 @@ export default function TryOnWeb() {
 
       const landmarks = res?.landmarks?.[0];
       if (landmarks && landmarks.length >= 21) {
-        // Use ring finger base area for more natural placement:
-        // MCP(13), PIP(14), DIP(15)
-        const mcp = landmarkToCanvas(landmarks[13], cw, ch);
-        const pip = landmarkToCanvas(landmarks[14], cw, ch);
-        const dip = landmarkToCanvas(landmarks[15], cw, ch);
+        // PRODUCTION TRACKING: Lock to ring finger (landmarks 13 and 14)
+        // Landmark 13: Base of ring finger (MCP joint)
+        // Landmark 14: Middle of ring finger (PIP joint)
+        const lm13 = landmarkToCanvas(landmarks[13], cw, ch);  // Base
+        const lm14 = landmarkToCanvas(landmarks[14], cw, ch);  // Middle
 
-        // Position = between MCP and PIP (base of finger)
-        const x = lerp(mcp.x, pip.x, 0.55);
-        const y = lerp(mcp.y, pip.y, 0.55);
+        // 1. POSITION: Center between base and middle joint
+        const rawX = (lm13.x + lm14.x) / 2;
+        const rawY = (lm13.y + lm14.y) / 2;
 
-        // Angle = along finger axis (MCP -> PIP)
-        let ang = Math.atan2(pip.y - mcp.y, pip.x - mcp.x);
+        // 2. ROTATION: Calculate angle from finger direction (base -> middle)
+        const dx = lm14.x - lm13.x;
+        const dy = lm14.y - lm13.y;
+        let rawAngle = Math.atan2(dy, dx);
+        
+        // Rotate ring to sit naturally around finger (perpendicular to finger axis)
+        rawAngle += Math.PI / 2;
 
-        // Fine-tune overlay orientation:
-        // We want the ring image "upright" relative to finger axis.
-        // Most ring images are "upright" -> rotate by +90 degrees (PI/2) so it sits around finger.
-        ang += Math.PI / 2;
-
-        // Mirror adjustments for front camera:
+        // Mirror adjustment for front camera
         if (isFrontCamera) {
-          // When mirrored, angle needs sign flip
-          ang = -ang;
+          rawAngle = -rawAngle;
         }
 
-        // Scale based on finger thickness: distance between PIP and DIP
-        const dist = Math.hypot(dip.x - pip.x, dip.y - pip.y);
-        // Base ring size tuned for phones
-        const targetSize = clamp(dist * 3.0, 90, 180); // in pixels
+        // 3. SCALE: Based on finger width (distance between landmarks)
+        const fingerWidth = Math.sqrt(dx * dx + dy * dy);
+        const rawScale = fingerWidth * SCALE_MULTIPLIER;
 
-        // Stabilize (smoothing + flicker hold)
+        // 4. SMOOTHING: Exponential moving average for production stability
         const st = smoothRef.current;
 
         if (!st.has) {
+          // First frame: initialize
           st.has = true;
-          st.x = x;
-          st.y = y;
-          st.s = targetSize;
-          st.ang = ang;
+          st.x = rawX;
+          st.y = rawY;
+          st.scale = rawScale;
+          st.angle = rawAngle;
         } else {
-          st.x = lerp(st.x, x, POS_ALPHA);
-          st.y = lerp(st.y, y, POS_ALPHA);
-          st.s = lerp(st.s, targetSize, SCALE_ALPHA);
-          st.ang = lerpAngle(st.ang, ang, ANG_ALPHA);
+          // Subsequent frames: apply exponential smoothing
+          // Formula: smoothValue = smoothValue * smoothing + rawValue * (1 - smoothing)
+          st.x = st.x * SMOOTHING + rawX * (1 - SMOOTHING);
+          st.y = st.y * SMOOTHING + rawY * (1 - SMOOTHING);
+          st.scale = st.scale * SMOOTHING + rawScale * (1 - SMOOTHING);
+          
+          // Smooth angle correctly across wrap-around
+          let angleDiff = rawAngle - st.angle;
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+          st.angle = st.angle + angleDiff * (1 - SMOOTHING);
         }
 
         st.lastSeenTs = now;
         hasPose = true;
 
-        // Draw ring (transparent PNG expected)
-        const w = st.s;
-        const h = st.s;
+        // 5. RENDER: Draw ring with smoothed values
+        const w = st.scale;
+        const h = st.scale;
 
         ctx.save();
         ctx.translate(st.x, st.y);
-        ctx.rotate(st.ang);
+        ctx.rotate(st.angle);
         ctx.globalCompositeOperation = "source-over";
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
 
-        // center image
+        // Center ring on finger
         ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
         ctx.restore();
       }
     } catch (e) {
-      // ignore frame errors
+      // Ignore frame processing errors
+      console.warn("Frame processing error (non-critical):", e.message);
     }
 
-    // If hand disappears momentarily, HOLD last pose briefly (kills flicker)
+    // HOLD LAST POSE: If hand disappears briefly, keep showing ring (reduces flicker)
     if (!hasPose) {
       const st = smoothRef.current;
       if (st.has && now - st.lastSeenTs < HOLD_MS) {
-        const w = st.s;
-        const h = st.s;
+        const w = st.scale;
+        const h = st.scale;
         ctx.save();
         ctx.translate(st.x, st.y);
-        ctx.rotate(st.ang);
+        ctx.rotate(st.angle);
         ctx.globalCompositeOperation = "source-over";
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
         ctx.restore();
       }
