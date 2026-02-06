@@ -534,6 +534,43 @@ async def get_session(session_id: str):
     return session
 
 
+@api_router.post("/tryon-capture")
+async def tryon_capture(ring_id: str = Form(...), file: UploadFile = File(...)):
+    """Upload AR try-on capture (JPEG/PNG) - avoids sessionStorage quota"""
+    try:
+        # Validate file extension
+        ext = os.path.splitext(file.filename or "")[1].lower()
+        if ext not in [".jpg", ".jpeg", ".png"]:
+            ext = ".jpg"
+        
+        # Generate unique ID and filename
+        cap_id = str(uuid.uuid4())
+        fname = f"{ring_id}_{cap_id}{ext}"
+        out_path = TRYON_DIR / fname
+        
+        # Save file
+        data = await file.read()
+        with open(out_path, "wb") as f:
+            f.write(data)
+        
+        # Return URL for frontend to display
+        url = f"/uploads/tryon/{fname}"
+        
+        logger.info(f"Try-on capture saved: {fname} ({len(data)} bytes)")
+        
+        return {
+            "ok": True,
+            "captureId": cap_id,
+            "url": url,
+            "ringId": ring_id,
+            "size": len(data)
+        }
+        
+    except Exception as e:
+        logger.error(f"Error saving try-on capture: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ============= GATED ACTIONS =============
 
 @api_router.post("/quotes")
