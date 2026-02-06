@@ -142,6 +142,13 @@ export default function TryOnWeb() {
       console.log("- Protocol:", window.location.protocol);
       console.log("- Host:", window.location.host);
 
+      // CRITICAL: Check if video element exists BEFORE requesting camera
+      const video = videoRef.current;
+      if (!video) {
+        throw new Error("Video element not found. Component may have unmounted.");
+      }
+      console.log("- Video element:", video.tagName, "ready");
+
       const constraints = {
         audio: false,
         video: {
@@ -162,7 +169,13 @@ export default function TryOnWeb() {
         readyState: t.readyState
       })));
 
-      const video = videoRef.current;
+      // Double-check video element still exists after async operation
+      if (!videoRef.current) {
+        // Stop the stream if component unmounted
+        stream.getTracks().forEach(track => track.stop());
+        throw new Error("Component unmounted during camera initialization");
+      }
+
       video.srcObject = stream;
 
       // 2. Wait for video metadata to load
