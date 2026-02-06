@@ -482,8 +482,8 @@ const TryOnWeb = () => {
                     <p className="font-semibold text-purple-900 mb-1">Best Results:</p>
                     <ul className="text-purple-700 space-y-1 list-disc list-inside">
                       <li>Use good lighting</li>
-                      <li>Show your hand with palm facing camera</li>
-                      <li>Keep hand steady for tracking</li>
+                      <li>Show <strong>back of hand</strong> facing camera</li>
+                      <li>Keep fingers relaxed and slightly spread</li>
                     </ul>
                   </div>
                   <Button
