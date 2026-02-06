@@ -29,8 +29,10 @@ db = client[os.environ['DB_NAME']]
 UPLOADS_DIR = ROOT_DIR / "uploads"
 RINGS_DIR = UPLOADS_DIR / "rings"
 SESSIONS_DIR = UPLOADS_DIR / "sessions"
+TRYON_DIR = UPLOADS_DIR / "tryon"
 RINGS_DIR.mkdir(parents=True, exist_ok=True)
 SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+TRYON_DIR.mkdir(parents=True, exist_ok=True)
 
 # Remove.bg API key (optional, will fallback to rembg)
 REMOVE_BG_API_KEY = os.environ.get('REMOVE_BG_API_KEY')
