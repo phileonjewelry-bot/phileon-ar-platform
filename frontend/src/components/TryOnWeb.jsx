@@ -183,6 +183,26 @@ export default function TryOnWeb() {
     };
   }, [ringId, ringImageUrl]);
 
+  // Toast helper for tap feedback
+  function safeToast(msg) {
+    console.log("[CAPTURE]", msg);
+    setToast(msg);
+    window.clearTimeout(captureTimeoutRef.current);
+    captureTimeoutRef.current = window.setTimeout(() => setToast(""), 1800);
+  }
+
+  // Canvas setup with DPR
+  function ensureCanvas(canvas, w, h) {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  }
+
   async function startCamera() {
     try {
       setStatus("loading");
