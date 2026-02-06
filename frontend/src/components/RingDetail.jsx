@@ -209,6 +209,54 @@ const RingDetail = () => {
     }
   };
 
+  // NEW: Auto-attach capture quote submission
+  const submitQuote = async () => {
+    if (!clientEmail) {
+      toast.error("Email required");
+      return;
+    }
+    if (!ring?.id && !ring?._id) {
+      toast.error("Ring not loaded");
+      return;
+    }
+    if (!latestCapture?.url) {
+      toast.error("Please complete Try-On capture first");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const currentRingId = ring.id || ring._id;
+      const payload = {
+        ring_id: currentRingId,
+        client_email: clientEmail,
+        client_name: clientName || null,
+        client_phone: clientPhone || null,
+        notes: notes || null,
+        capture_url: latestCapture.url
+      };
+
+      const res = await fetch(`${API}/quote-request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(t || "Quote request failed");
+      }
+
+      setQuoteDone(true);
+      toast.success("Quote request submitted!");
+    } catch (e) {
+      console.error(e);
+      toast.error("Could not submit. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center">
