@@ -378,7 +378,7 @@ const TryOnWeb = () => {
       </div>
 
       <div className="relative w-full h-screen flex items-center justify-center">
-        <div className="relative w-full max-w-4xl aspect-video">
+        <div className="relative w-full h-full">
           <video
             ref={videoRef}
             className="hidden"
@@ -387,7 +387,7 @@ const TryOnWeb = () => {
           />
           <canvas
             ref={canvasRef}
-            className="w-full h-full object-contain"
+            className="w-full h-full object-cover"
             data-testid="try-on-canvas"
           />
 
