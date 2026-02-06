@@ -195,13 +195,23 @@ const TryOnWeb = () => {
         if (results.landmarks && results.landmarks.length > 0) {
           const landmarks = results.landmarks[0];
           
-          // Check palm orientation (back of hand facing camera)
-          const palmFacing = landmarks[0].z < landmarks[9].z;
-          setIsPalmFacingCamera(palmFacing);
+          // Check palm orientation with HYSTERESIS
+          const palmFacingNow = landmarks[0].z < landmarks[9].z;
           
-          if (!palmFacing) {
+          if (palmFacingNow) {
+            palmStateCounterRef.current = Math.min(palmStateCounterRef.current + 1, PALM_HYSTERESIS);
+          } else {
+            palmStateCounterRef.current = Math.max(palmStateCounterRef.current - 1, -PALM_HYSTERESIS);
+          }
+          
+          // Only change state if counter exceeds threshold
+          const isPalm = palmStateCounterRef.current > PALM_HYSTERESIS / 2;
+          setIsPalmFacingCamera(isPalm);
+          
+          if (!isPalm) {
             setHandDetected(true);
             setNoHandTimer(0);
+            lastSeenRef.current = Date.now(); // Update last seen time
             
             // Clear no-hand timer
             if (noHandTimerRef.current) {
@@ -212,17 +222,17 @@ const TryOnWeb = () => {
             // Draw hand skeleton on main canvas
             drawHandConnections(ctx, landmarks, canvas.width, canvas.height);
             
-            // Ring finger positioning: base (13) and mid (14)
-            const base = landmarks[13]; // MCP
-            const mid = landmarks[14];  // PIP
+            // Ring finger positioning: MCP (13) and PIP (14)
+            const mcp = landmarks[13];
+            const pip = landmarks[14];
 
-            // Position: midpoint between base and mid
-            const ringX = ((base.x + mid.x) / 2) * canvas.width;
-            const ringY = ((base.y + mid.y) / 2) * canvas.height;
+            // Position: midpoint between MCP and PIP
+            const ringX = ((mcp.x + pip.x) / 2) * canvas.width;
+            const ringY = ((mcp.y + pip.y) / 2) * canvas.height;
 
-            // Rotation: angle of base->mid vector
-            const dx = mid.x - base.x;
-            const dy = mid.y - base.y;
+            // Rotation: angle from MCP -> PIP
+            const dx = pip.x - mcp.x;
+            const dy = pip.y - mcp.y;
             const angle = Math.atan2(dy, dx);
 
             // Scale: based on hand size
@@ -234,15 +244,19 @@ const TryOnWeb = () => {
             );
             const scale = handWidth / 100;
 
-            // Apply exponential moving average smoothing
-            smoothedPosRef.current.x = SMOOTHING_ALPHA * ringX + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.x;
-            smoothedPosRef.current.y = SMOOTHING_ALPHA * ringY + (1 - SMOOTHING_ALPHA) * smoothedPosRef.current.y;
-            smoothedScaleRef.current = SMOOTHING_ALPHA * scale + (1 - SMOOTHING_ALPHA) * smoothedScaleRef.current;
-            smoothedAngleRef.current = SMOOTHING_ALPHA * angle + (1 - SMOOTHING_ALPHA) * smoothedAngleRef.current;
+            // Apply STRONG exponential moving average smoothing
+            smoothedPosRef.current.x = POS_ALPHA * ringX + (1 - POS_ALPHA) * smoothedPosRef.current.x;
+            smoothedPosRef.current.y = POS_ALPHA * ringY + (1 - POS_ALPHA) * smoothedPosRef.current.y;
+            smoothedScaleRef.current = SCALE_ALPHA * scale + (1 - SCALE_ALPHA) * smoothedScaleRef.current;
+            
+            // Smooth rotation with angle wrapping
+            let angleDiff = angle - smoothedAngleRef.current;
+            if (angleDiff > Math.PI) angleDiff -= 2 * Math.PI;
+            if (angleDiff < -Math.PI) angleDiff += 2 * Math.PI;
+            smoothedAngleRef.current += ROT_ALPHA * angleDiff;
 
-            // Draw ring overlay on BOTH canvases for proper compositing
+            // Draw ring overlay on BOTH canvases
             if (ring?.image_urls && ring.image_urls.length > 0) {
-              // Draw on main canvas for live view
               drawRingOverlay(
                 ctx,
                 smoothedPosRef.current.x,
@@ -251,7 +265,6 @@ const TryOnWeb = () => {
                 smoothedAngleRef.current
               );
               
-              // Draw on overlay canvas for capture
               drawRingOverlay(
                 overlayCtx,
                 smoothedPosRef.current.x,
@@ -264,13 +277,39 @@ const TryOnWeb = () => {
             setHandDetected(false);
           }
         } else {
-          setHandDetected(false);
+          // No hand detected - use STICKY TRACKING
+          const timeSinceLastSeen = Date.now() - lastSeenRef.current;
           
-          // Start no-hand timer
-          if (!noHandTimerRef.current) {
-            noHandTimerRef.current = setInterval(() => {
-              setNoHandTimer(prev => prev + 1);
-            }, 1000);
+          if (timeSinceLastSeen < HOLD_MS) {
+            // Keep drawing last pose
+            setHandDetected(true);
+            
+            if (ring?.image_urls && ring.image_urls.length > 0) {
+              drawRingOverlay(
+                ctx,
+                smoothedPosRef.current.x,
+                smoothedPosRef.current.y,
+                smoothedScaleRef.current,
+                smoothedAngleRef.current
+              );
+              
+              drawRingOverlay(
+                overlayCtx,
+                smoothedPosRef.current.x,
+                smoothedPosRef.current.y,
+                smoothedScaleRef.current,
+                smoothedAngleRef.current
+              );
+            }
+          } else {
+            setHandDetected(false);
+            
+            // Start no-hand timer
+            if (!noHandTimerRef.current) {
+              noHandTimerRef.current = setInterval(() => {
+                setNoHandTimer(prev => prev + 1);
+              }, 1000);
+            }
           }
         }
       } catch (error) {
