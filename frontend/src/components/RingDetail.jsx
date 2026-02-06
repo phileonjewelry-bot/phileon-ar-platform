@@ -35,6 +35,22 @@ const RingDetail = () => {
   const [quoteEmail, setQuoteEmail] = useState('');
   const [quoteNotes, setQuoteNotes] = useState('');
 
+  // Quote form state - auto-open after capture
+  const params = new URLSearchParams(window.location.search);
+  const autoOpenQuote = params.get("tab") === "quote" || params.get("captured") === "1";
+  const [showQuote, setShowQuote] = useState(autoOpenQuote);
+  const [clientName, setClientName] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [quoteDone, setQuoteDone] = useState(false);
+
+  // Compute latest try-on capture
+  const tryonGallery = ring?.tryon_gallery || [];
+  const latestCapture = tryonGallery.length ? tryonGallery[tryonGallery.length - 1] : null;
+  const latestCaptureUrl = latestCapture?.url ? `${BACKEND_URL}${latestCapture.url}` : null;
+
   useEffect(() => {
     fetchRing();
   }, [ringId]);
