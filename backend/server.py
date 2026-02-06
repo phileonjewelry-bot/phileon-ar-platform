@@ -169,6 +169,15 @@ async def update_ring(ring_id: str, ring_data: RingUpdate):
     if not existing_ring:
         raise HTTPException(status_code=404, detail="Ring not found")
     
+    # Validate: Cannot publish ring without images
+    if ring_data.status == "active":
+        current_images = existing_ring.get('image_urls', [])
+        if not current_images or len(current_images) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot publish ring without images. Please upload at least one image first."
+            )
+    
     # Only update provided fields
     update_data = {k: v for k, v in ring_data.model_dump().items() if v is not None}
     
