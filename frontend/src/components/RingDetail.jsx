@@ -1,0 +1,523 @@
+import React, { useState, useEffect, useContext } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import axios from 'axios';
+import { API, BACKEND_URL } from '../config';
+import { SessionContext } from '../App';
+import { Button } from './ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
+import { Badge } from './ui/badge';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Label } from './ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from './ui/alert-dialog';
+import { ArrowLeft, Edit, Save, Trash2, Camera, Mail, Share2, Heart, Lock } from 'lucide-react';
+import { toast } from 'sonner';
+
+const RingDetail = () => {
+  const { ringId } = useParams();
+  const navigate = useNavigate();
+  const { sessionId } = useContext(SessionContext);
+  const [ring, setRing] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [formData, setFormData] = useState({});
+  const [quoteEmail, setQuoteEmail] = useState('');
+  const [quoteNotes, setQuoteNotes] = useState('');
+
+  useEffect(() => {
+    fetchRing();
+  }, [ringId]);
+
+  const fetchRing = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${API}/rings/${ringId}`);
+      setRing(response.data);
+      setFormData(response.data);
+    } catch (error) {
+      console.error('Error fetching ring:', error);
+      toast.error('Failed to load ring');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdate = async () => {
+    try {
+      await axios.put(`${API}/rings/${ringId}`, {
+        name: formData.name,
+        description: formData.description,
+        base_price: parseFloat(formData.base_price),
+        currency: formData.currency,
+        status: formData.status
+      });
+      toast.success('Ring updated successfully!');
+      setEditing(false);
+      fetchRing();
+    } catch (error) {
+      console.error('Error updating ring:', error);
+      toast.error('Failed to update ring');
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      await axios.delete(`${API}/rings/${ringId}`);
+      toast.success('Ring deleted successfully!');
+      navigate('/');
+    } catch (error) {
+      console.error('Error deleting ring:', error);
+      toast.error('Failed to delete ring');
+    }
+  };
+
+  const handlePublish = async () => {
+    try {
+      await axios.put(`${API}/rings/${ringId}`, { status: 'active' });
+      toast.success('Ring published successfully!');
+      fetchRing();
+    } catch (error) {
+      console.error('Error publishing ring:', error);
+      toast.error('Failed to publish ring');
+    }
+  };
+
+  const handleArchive = async () => {
+    try {
+      await axios.put(`${API}/rings/${ringId}`, { status: 'archived' });
+      toast.success('Ring archived successfully!');
+      fetchRing();
+    } catch (error) {
+      console.error('Error archiving ring:', error);
+      toast.error('Failed to archive ring');
+    }
+  };
+
+  const handleRequestQuote = async () => {
+    if (!sessionId) {
+      toast.error('Please complete the try-on experience first!');
+      return;
+    }
+
+    if (!quoteEmail) {
+      toast.error('Please enter your email');
+      return;
+    }
+
+    try {
+      await axios.post(`${API}/quotes`, {
+        ring_id: ringId,
+        session_id: sessionId,
+        email: quoteEmail,
+        notes: quoteNotes
+      });
+      toast.success('Quote request submitted!');
+      setQuoteEmail('');
+      setQuoteNotes('');
+    } catch (error) {
+      console.error('Error requesting quote:', error);
+      if (error.response?.status === 403) {
+        toast.error('Valid session required. Please complete try-on first.');
+      } else {
+        toast.error('Failed to request quote');
+      }
+    }
+  };
+
+  const handleSave = async () => {
+    if (!sessionId) {
+      toast.error('Please complete the try-on experience first!');
+      return;
+    }
+
+    try {
+      await axios.post(`${API}/save`, {
+        ring_id: ringId,
+        session_id: sessionId
+      });
+      toast.success('Ring saved to favorites!');
+    } catch (error) {
+      console.error('Error saving ring:', error);
+      if (error.response?.status === 403) {
+        toast.error('Valid session required. Please complete try-on first.');
+      } else {
+        toast.error('Failed to save ring');
+      }
+    }
+  };
+
+  const handleShare = async (method) => {
+    if (!sessionId) {
+      toast.error('Please complete the try-on experience first!');
+      return;
+    }
+
+    try {
+      await axios.post(`${API}/share`, {
+        ring_id: ringId,
+        session_id: sessionId,
+        share_method: method
+      });
+      toast.success(`Ring shared via ${method}!`);
+    } catch (error) {
+      console.error('Error sharing ring:', error);
+      if (error.response?.status === 403) {
+        toast.error('Valid session required. Please complete try-on first.');
+      } else {
+        toast.error('Failed to share ring');
+      }
+    }
+  };
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'draft':
+        return 'bg-yellow-100 text-yellow-800';
+      case 'active':
+        return 'bg-green-100 text-green-800';
+      case 'archived':
+        return 'bg-gray-100 text-gray-800';
+      default:
+        return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 py-8">
+      <div className="container mx-auto px-4 max-w-6xl">
+        <Button
+          variant="ghost"
+          onClick={() => navigate('/')}
+          className="mb-6"
+          data-testid="back-to-list-btn"
+        >
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back to Rings
+        </Button>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Left Column - Images */}
+          <div className="space-y-4">
+            <Card>
+              <CardContent className="p-6">
+                {ring?.images && ring.images.length > 0 && ring.images[0].ar_png_url ? (
+                  <div className="space-y-4">
+                    <img
+                      src={`${BACKEND_URL}${ring.images[0].ar_png_url}`}
+                      alt={ring.name}
+                      className="w-full h-96 object-cover rounded-lg"
+                      data-testid="ring-main-image"
+                    />
+                    {ring.images.length > 1 && (
+                      <div className="grid grid-cols-4 gap-2">
+                        {ring.images.slice(1).map((img, index) => (
+                          img.ar_png_url && (
+                            <img
+                              key={index}
+                              src={`${BACKEND_URL}${img.ar_png_url}`}
+                              alt={`${ring.name} ${index + 2}`}
+                              className="w-full h-20 object-cover rounded cursor-pointer hover:opacity-75"
+                            />
+                          )
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="h-96 bg-gradient-to-br from-purple-100 to-pink-100 rounded-lg flex items-center justify-center">
+                    <p className="text-gray-500">No images uploaded</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Try-On Button */}
+            <Button
+              onClick={() => navigate(`/rings/${ringId}/try-on`)}
+              className="w-full bg-purple-600 hover:bg-purple-700 text-lg py-6"
+              data-testid="try-on-btn"
+            >
+              <Camera className="w-5 h-5 mr-2" />
+              Try On with AR
+            </Button>
+          </div>
+
+          {/* Right Column - Details */}
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    {editing ? (
+                      <Input
+                        value={formData.name}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        className="text-2xl font-bold mb-2"
+                        data-testid="edit-name-input"
+                      />
+                    ) : (
+                      <CardTitle className="text-3xl">{ring?.name}</CardTitle>
+                    )}
+                  </div>
+                  <Badge className={getStatusColor(ring?.status)}>
+                    {ring?.status}
+                  </Badge>
+                </div>
+                <div className="text-3xl font-bold text-purple-600 mt-2">
+                  {editing ? (
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={formData.base_price}
+                        onChange={(e) => setFormData({ ...formData, base_price: e.target.value })}
+                        className="w-32"
+                        data-testid="edit-price-input"
+                      />
+                      <Select
+                        value={formData.currency}
+                        onValueChange={(value) => setFormData({ ...formData, currency: value })}
+                      >
+                        <SelectTrigger className="w-24">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="USD">USD</SelectItem>
+                          <SelectItem value="CAD">CAD</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : (
+                    `${ring?.currency === 'USD' ? '$' : 'CA$'}${ring?.base_price?.toFixed(2)}`
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div>
+                  <Label className="text-lg font-semibold">Description</Label>
+                  {editing ? (
+                    <Textarea
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      rows={4}
+                      className="mt-2"
+                      data-testid="edit-description-input"
+                    />
+                  ) : (
+                    <p className="text-gray-700 mt-2">{ring?.description}</p>
+                  )}
+                </div>
+
+                {editing && (
+                  <div>
+                    <Label>Status</Label>
+                    <Select
+                      value={formData.status}
+                      onValueChange={(value) => setFormData({ ...formData, status: value })}
+                    >
+                      <SelectTrigger data-testid="edit-status-select">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="draft">Draft</SelectItem>
+                        <SelectItem value="active">Active</SelectItem>
+                        <SelectItem value="archived">Archived</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {/* Admin Actions */}
+                <div className="space-y-2 pt-4 border-t">
+                  {editing ? (
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={handleUpdate}
+                        className="flex-1 bg-purple-600"
+                        data-testid="save-changes-btn"
+                      >
+                        <Save className="w-4 h-4 mr-2" />
+                        Save Changes
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setEditing(false);
+                          setFormData(ring);
+                        }}
+                        variant="outline"
+                        className="flex-1"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <Button
+                          onClick={() => setEditing(true)}
+                          variant="outline"
+                          className="flex-1"
+                          data-testid="edit-ring-btn"
+                        >
+                          <Edit className="w-4 h-4 mr-2" />
+                          Edit
+                        </Button>
+                        <Button
+                          onClick={() => navigate(`/rings/${ringId}/upload-images`)}
+                          variant="outline"
+                          className="flex-1"
+                          data-testid="manage-images-btn"
+                        >
+                          Manage Images
+                        </Button>
+                      </div>
+                      
+                      {ring?.status === 'draft' && (
+                        <Button
+                          onClick={handlePublish}
+                          className="w-full bg-green-600 hover:bg-green-700"
+                          data-testid="publish-ring-btn"
+                        >
+                          Publish Ring (Step 3/3)
+                        </Button>
+                      )}
+                      
+                      {ring?.status === 'active' && (
+                        <Button
+                          onClick={handleArchive}
+                          variant="outline"
+                          className="w-full"
+                          data-testid="archive-ring-btn"
+                        >
+                          Archive Ring
+                        </Button>
+                      )}
+
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="destructive" className="w-full" data-testid="delete-ring-btn">
+                            <Trash2 className="w-4 h-4 mr-2" />
+                            Delete Ring
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete Ring?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              This action cannot be undone. This will permanently delete the ring and all associated images.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={handleDelete} className="bg-red-600">
+                              Delete
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Gated Actions */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Actions</CardTitle>
+                {!sessionId && (
+                  <CardDescription className="flex items-center gap-2 text-yellow-700">
+                    <Lock className="w-4 h-4" />
+                    Complete try-on to unlock these features
+                  </CardDescription>
+                )}
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Save to Favorites */}
+                <Button
+                  onClick={handleSave}
+                  disabled={!sessionId}
+                  variant="outline"
+                  className="w-full"
+                  data-testid="save-favorite-btn"
+                >
+                  <Heart className="w-4 h-4 mr-2" />
+                  Save to Favorites
+                  {!sessionId && <Lock className="w-4 h-4 ml-2" />}
+                </Button>
+
+                {/* Share */}
+                <Button
+                  onClick={() => handleShare('link')}
+                  disabled={!sessionId}
+                  variant="outline"
+                  className="w-full"
+                  data-testid="share-btn"
+                >
+                  <Share2 className="w-4 h-4 mr-2" />
+                  Share
+                  {!sessionId && <Lock className="w-4 h-4 ml-2" />}
+                </Button>
+
+                {/* Request Quote */}
+                <div className="space-y-2 pt-4 border-t">
+                  <Label>Request a Quote</Label>
+                  <Input
+                    type="email"
+                    placeholder="Your email"
+                    value={quoteEmail}
+                    onChange={(e) => setQuoteEmail(e.target.value)}
+                    disabled={!sessionId}
+                    data-testid="quote-email-input"
+                  />
+                  <Textarea
+                    placeholder="Additional notes (optional)"
+                    value={quoteNotes}
+                    onChange={(e) => setQuoteNotes(e.target.value)}
+                    disabled={!sessionId}
+                    rows={2}
+                    data-testid="quote-notes-input"
+                  />
+                  <Button
+                    onClick={handleRequestQuote}
+                    disabled={!sessionId}
+                    className="w-full bg-purple-600"
+                    data-testid="request-quote-btn"
+                  >
+                    <Mail className="w-4 h-4 mr-2" />
+                    Request Quote
+                    {!sessionId && <Lock className="w-4 h-4 ml-2" />}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default RingDetail;

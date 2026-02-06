@@ -1,0 +1,550 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { HandLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { API, BACKEND_URL } from '../config';
+import { SessionContext } from '../App';
+import { Camera } from 'lucide-react';
+
+function clamp(v, a, b) {
+  return Math.max(a, Math.min(b, v));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+// Smooth angles correctly across wrap-around
+function lerpAngle(a, b, t) {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+export default function TryOnWeb() {
+  const { ringId } = useParams();
+  const navigate = useNavigate();
+  const { setSessionId } = React.useContext(SessionContext);
+
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const rafRef = useRef(null);
+
+  const [ring, setRing] = useState(null);
+  const [status, setStatus] = useState("idle"); // idle | loading | running | error
+  const [msg, setMsg] = useState("");
+  const [facingMode, setFacingMode] = useState("environment"); // default back camera
+
+  // MediaPipe
+  const handLandmarkerRef = useRef(null);
+
+  // Ring image
+  const ringImgRef = useRef(null);
+  const [ringReady, setRingReady] = useState(false);
+
+  // Stabilization state
+  const smoothRef = useRef({
+    has: false,
+    x: 0,
+    y: 0,
+    s: 1,
+    ang: 0,
+    lastSeenTs: 0,
+  });
+
+  // Tuning (bigger t = more responsive, smaller = smoother)
+  const POS_ALPHA = 0.25;     // position smoothing
+  const SCALE_ALPHA = 0.22;   // scale smoothing
+  const ANG_ALPHA = 0.22;     // angle smoothing
+  const HOLD_MS = 250;        // hold last good pose briefly (kills flicker)
+
+  const isFrontCamera = useMemo(() => facingMode === "user", [facingMode]);
+
+  // Fetch ring + ensure we use AR PNG (NOT original JPG)
+  useEffect(() => {
+    let cancelled = false;
+    async function loadRing() {
+      try {
+        const res = await fetch(`${API}/rings/${ringId}`);
+        if (!res.ok) throw new Error(`Failed to load ring (${res.status})`);
+        const data = await res.json();
+        if (cancelled) return;
+
+        setRing(data);
+
+        // IMPORTANT: Prefer processed PNGs
+        const imgs = Array.isArray(data.images) ? data.images : [];
+        const primary = imgs
+          .slice()
+          .sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0))[0];
+
+        if (!primary || !primary.ar_png_url) {
+          // Hard block AR if we don't have a transparent processed PNG
+          setMsg("This ring image is still processing for AR. Please wait a moment and try again.");
+          setStatus("error");
+          return;
+        }
+
+        // Load processed PNG with alpha
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          ringImgRef.current = img;
+          setRingReady(true);
+        };
+        img.onerror = () => {
+          setMsg("Could not load the AR ring image (transparent PNG).");
+          setStatus("error");
+        };
+        img.src = `${BACKEND_URL}${primary.ar_png_url}`;
+      } catch (e) {
+        setMsg(e.message || "Failed to load ring");
+        setStatus("error");
+      }
+    }
+    loadRing();
+    return () => {
+      cancelled = true;
+    };
+  }, [ringId]);
+
+  async function startCamera() {
+    try {
+      setStatus("loading");
+      setMsg("");
+
+      const constraints = {
+        audio: false,
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+      };
+
+      // 1. Request camera
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const video = videoRef.current;
+      video.srcObject = stream;
+
+      // 2. Wait for video metadata to load
+      await new Promise((resolve) => {
+        video.onloadedmetadata = resolve;
+      });
+
+      // 3. Play video
+      await video.play();
+
+      // 4. NOW initialize MediaPipe (after video is ready)
+      if (!handLandmarkerRef.current) {
+        setMsg("Initializing hand tracking...");
+        await initMediaPipe();
+      }
+
+      // 5. Start tracking loop
+      setStatus("running");
+      rafRef.current = requestAnimationFrame(loop);
+    } catch (e) {
+      setMsg("Camera permission denied or camera unavailable.");
+      setStatus("error");
+    }
+  }
+
+  async function initMediaPipe() {
+    try {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm"
+      );
+
+      const hl = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+
+      handLandmarkerRef.current = hl;
+    } catch (e) {
+      throw new Error("Failed to initialize hand tracking");
+    }
+  }
+
+  function stopCamera() {
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+
+    const video = videoRef.current;
+    if (video?.srcObject) {
+      const tracks = video.srcObject.getTracks();
+      tracks.forEach((t) => t.stop());
+      video.srcObject = null;
+    }
+
+    setStatus("idle");
+  }
+
+  function switchCamera() {
+    // Flip mode and restart camera
+    const next = facingMode === "environment" ? "user" : "environment";
+    setFacingMode(next);
+    stopCamera();
+    // small delay avoids Android camera race
+    setTimeout(() => startCamera(), 250);
+  }
+
+  function drawVideo(ctx, video, cw, ch) {
+    // Fullscreen cover
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return;
+
+    const scale = Math.max(cw / vw, ch / vh);
+    const dw = vw * scale;
+    const dh = vh * scale;
+    const dx = (cw - dw) / 2;
+    const dy = (ch - dh) / 2;
+
+    // Mirror ONLY for front camera
+    ctx.save();
+    if (isFrontCamera) {
+      ctx.translate(cw, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, dx, dy, dw, dh);
+    } else {
+      ctx.drawImage(video, dx, dy, dw, dh);
+    }
+    ctx.restore();
+  }
+
+  function landmarkToCanvas(landmark, cw, ch) {
+    // Convert normalized landmark (0..1) to canvas pixels.
+    // If we mirrored video (front camera), mirror x too so overlay matches.
+    const x = landmark.x * cw;
+    const y = landmark.y * ch;
+    if (isFrontCamera) return { x: cw - x, y };
+    return { x, y };
+  }
+
+  function loop() {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const hl = handLandmarkerRef.current;
+    const ringImg = ringImgRef.current;
+
+    if (!video || !canvas || !hl || !ringImg || !ringReady) {
+      rafRef.current = requestAnimationFrame(loop);
+      return;
+    }
+
+    const ctx = canvas.getContext("2d", { alpha: true });
+
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+
+    // Clear + draw camera
+    ctx.clearRect(0, 0, cw, ch);
+    drawVideo(ctx, video, cw, ch);
+
+    const now = performance.now();
+    let hasPose = false;
+
+    try {
+      const res = hl.detectForVideo(video, now);
+
+      const landmarks = res?.landmarks?.[0];
+      if (landmarks && landmarks.length >= 21) {
+        // Use ring finger base area for more natural placement:
+        // MCP(13), PIP(14), DIP(15)
+        const mcp = landmarkToCanvas(landmarks[13], cw, ch);
+        const pip = landmarkToCanvas(landmarks[14], cw, ch);
+        const dip = landmarkToCanvas(landmarks[15], cw, ch);
+
+        // Position = between MCP and PIP (base of finger)
+        const x = lerp(mcp.x, pip.x, 0.55);
+        const y = lerp(mcp.y, pip.y, 0.55);
+
+        // Angle = along finger axis (MCP -> PIP)
+        let ang = Math.atan2(pip.y - mcp.y, pip.x - mcp.x);
+
+        // Fine-tune overlay orientation:
+        // We want the ring image "upright" relative to finger axis.
+        // Most ring images are "upright" -> rotate by +90 degrees (PI/2) so it sits around finger.
+        ang += Math.PI / 2;
+
+        // Mirror adjustments for front camera:
+        if (isFrontCamera) {
+          // When mirrored, angle needs sign flip
+          ang = -ang;
+        }
+
+        // Scale based on finger thickness: distance between PIP and DIP
+        const dist = Math.hypot(dip.x - pip.x, dip.y - pip.y);
+        // Base ring size tuned for phones
+        const targetSize = clamp(dist * 3.0, 90, 180); // in pixels
+
+        // Stabilize (smoothing + flicker hold)
+        const st = smoothRef.current;
+
+        if (!st.has) {
+          st.has = true;
+          st.x = x;
+          st.y = y;
+          st.s = targetSize;
+          st.ang = ang;
+        } else {
+          st.x = lerp(st.x, x, POS_ALPHA);
+          st.y = lerp(st.y, y, POS_ALPHA);
+          st.s = lerp(st.s, targetSize, SCALE_ALPHA);
+          st.ang = lerpAngle(st.ang, ang, ANG_ALPHA);
+        }
+
+        st.lastSeenTs = now;
+        hasPose = true;
+
+        // Draw ring (transparent PNG expected)
+        const w = st.s;
+        const h = st.s;
+
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        ctx.rotate(st.ang);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+
+        // center image
+        ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+    } catch (e) {
+      // ignore frame errors
+    }
+
+    // If hand disappears momentarily, HOLD last pose briefly (kills flicker)
+    if (!hasPose) {
+      const st = smoothRef.current;
+      if (st.has && now - st.lastSeenTs < HOLD_MS) {
+        const w = st.s;
+        const h = st.s;
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        ctx.rotate(st.ang);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+    }
+
+    rafRef.current = requestAnimationFrame(loop);
+  }
+
+  async function captureAndContinue() {
+    // Composite capture = canvas already contains video + ring overlay
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    try {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      if (!blob) {
+        setMsg("Capture failed. Try again.");
+        return;
+      }
+
+      // Create File with timestamp
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const filename = `ring-${ringId}-tryon-${timestamp}.jpg`;
+      const file = new File([blob], filename, { type: "image/jpeg" });
+
+      // Upload session screenshot to backend
+      const form = new FormData();
+      form.append("screenshot", file, filename);
+      form.append("ring_id", ringId);
+
+      const res = await fetch(`${API}/sessions`, {
+        method: "POST",
+        body: form,
+      });
+
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(txt || `Session create failed (${res.status})`);
+      }
+
+      const data = await res.json();
+      
+      // Store session ID in context
+      setSessionId(data.id);
+      
+      // Stop camera and navigate
+      stopCamera();
+      navigate(`/rings/${ringId}`);
+    } catch (e) {
+      setMsg(e.message || "Failed to save session capture.");
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-black">
+      {/* Idle/Start Screen - Premium UI */}
+      {status === "idle" && (
+        <div className="min-h-screen bg-black flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.8)]">
+            
+            {/* Back Button */}
+            <button
+              onClick={() => navigate(`/rings/${ringId}`)}
+              className="mb-6 text-sm text-[#b5b5b5] hover:text-white transition-colors"
+            >
+              ← Back to Ring
+            </button>
+
+            {/* Icon */}
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[#2a2a2a]">
+              <Camera className="h-7 w-7 text-[#d4af37]" />
+            </div>
+
+            {/* Title */}
+            <h1 className="text-center text-2xl font-semibold tracking-wide text-white">
+              AR Ring Try-On
+            </h1>
+
+            {/* Subtext */}
+            <p className="mt-3 text-center text-sm text-[#b5b5b5] leading-relaxed">
+              Experience how the ring sits on your hand — in real scale, real time.
+            </p>
+
+            {/* Divider */}
+            <div className="my-6 h-px w-full bg-gradient-to-r from-transparent via-[#2a2a2a] to-transparent" />
+
+            {/* Instructions */}
+            <div className="space-y-3 text-sm text-[#cfcfcf]">
+              <p>• Use natural or well-lit lighting</p>
+              <p>• Show the <span className="text-white">back of your hand</span> to the camera</p>
+              <p>• Hold steady for precise tracking</p>
+            </div>
+
+            {/* CTA */}
+            <button
+              onClick={startCamera}
+              disabled={!ringReady}
+              className={`mt-8 w-full rounded-xl py-3 text-sm font-semibold tracking-wide transition active:scale-[0.99] ${
+                ringReady 
+                  ? "bg-[#d4af37] text-black hover:bg-[#c9a532]" 
+                  : "bg-[#2a2a2a] text-[#666] cursor-not-allowed"
+              }`}
+            >
+              {ringReady ? "Start Camera" : "Loading Ring..."}
+            </button>
+
+            {/* Error Message */}
+            {msg && (
+              <div className="mt-4 rounded-lg bg-red-900/20 border border-red-900/50 px-4 py-3 text-sm text-red-400">
+                {msg}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Loading State */}
+      {status === "loading" && (
+        <div className="min-h-screen bg-black flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8 text-center">
+            <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-[#2a2a2a] border-t-[#d4af37]" />
+            <p className="text-white text-sm">Starting camera...</p>
+          </div>
+        </div>
+      )}
+
+      {/* Error State */}
+      {status === "error" && (
+        <div className="min-h-screen bg-black flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8">
+            <button
+              onClick={() => navigate(`/rings/${ringId}`)}
+              className="mb-6 text-sm text-[#b5b5b5] hover:text-white transition-colors"
+            >
+              ← Back to Ring
+            </button>
+            
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-red-900/50 bg-red-900/20">
+              <Camera className="h-7 w-7 text-red-400" />
+            </div>
+            
+            <h2 className="text-center text-xl font-semibold text-white mb-3">Camera Access Required</h2>
+            <p className="text-center text-sm text-[#b5b5b5] mb-6">{msg}</p>
+            
+            <button
+              onClick={startCamera}
+              className="w-full rounded-xl bg-[#d4af37] py-3 text-sm font-semibold tracking-wide text-black transition hover:bg-[#c9a532]"
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Running State - AR View */}
+      {status === "running" && (
+        <>
+          {/* Back Button Overlay */}
+          <div className="absolute left-4 top-4 z-20">
+            <button
+              onClick={() => {
+                stopCamera();
+                navigate(`/rings/${ringId}`);
+              }}
+              className="rounded-xl bg-black/60 backdrop-blur-sm border border-white/20 px-4 py-2 text-sm font-semibold text-white hover:bg-black/80 transition-colors"
+            >
+              ← Back
+            </button>
+          </div>
+
+          {/* Hidden video source */}
+          <video ref={videoRef} playsInline muted className="hidden" />
+
+          {/* Canvas fullscreen */}
+          <div className="fixed inset-0">
+            <canvas ref={canvasRef} className="h-full w-full" />
+          </div>
+
+          {/* Controls */}
+          <div className="fixed bottom-4 left-0 right-0 z-30 px-4">
+            <div className="mx-auto flex max-w-2xl gap-3">
+              <button
+                onClick={switchCamera}
+                className="flex w-16 items-center justify-center rounded-2xl bg-black/60 backdrop-blur-sm border border-white/20 p-3 hover:bg-black/80 transition-colors"
+                title="Switch camera"
+              >
+                🔄
+              </button>
+
+              <button
+                onClick={captureAndContinue}
+                className="flex-1 rounded-2xl bg-[#d4af37] p-4 text-base font-semibold text-black hover:bg-[#c9a532] transition-colors active:scale-[0.99]"
+              >
+                📸 Capture & Continue
+              </button>
+            </div>
+
+            <div className="mx-auto mt-2 max-w-2xl text-center">
+              <p className="text-white/70 text-sm">
+                Position your hand • Ring finger visible
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
