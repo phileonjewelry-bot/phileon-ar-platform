@@ -118,9 +118,9 @@ const RingList = () => {
                   className="h-48 bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center"
                   onClick={() => navigate(`/rings/${ring.id}`)}
                 >
-                  {ring.image_urls && ring.image_urls.length > 0 ? (
+                  {ring.images && ring.images.length > 0 && ring.images[0].ar_png_url ? (
                     <img
-                      src={`${BACKEND_URL}${ring.image_urls[0]}`}
+                      src={`${BACKEND_URL}${ring.images[0].ar_png_url}`}
                       alt={ring.name}
                       className="w-full h-full object-cover"
                     />
