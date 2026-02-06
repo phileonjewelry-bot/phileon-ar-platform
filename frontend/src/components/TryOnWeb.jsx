@@ -624,9 +624,9 @@ export default function TryOnWeb() {
       // Stop camera before navigation
       stopCamera();
 
-      // Navigate back to ring profile with captureId
+      // Navigate back to ring profile with quote panel
       setTimeout(() => {
-        window.location.href = `/rings/${id}?captured=1&captureId=${encodeURIComponent(json.captureId)}&ts=${Date.now()}`;
+        window.location.href = `/rings/${id}?captured=1&tab=quote&ts=${Date.now()}`;
       }, 500);
 
     } catch (err) {
