@@ -36,10 +36,10 @@ export default function TryOnWeb() {
     lastSeenTs: 0,
   });
 
-  // Production-grade smoothing parameters
-  const SMOOTHING = 0.7;        // Higher = smoother (0-1 range, 0.7 = very smooth)
+  // Production-grade parameters - OPTIMIZED FOR REALISTIC RING SIZE
+  const SMOOTHING = 0.75;       // Higher = smoother (0.75 = very stable)
   const HOLD_MS = 350;          // Hold last position briefly when hand disappears
-  const SCALE_MULTIPLIER = 5;   // Ring size relative to finger width
+  const SCALE_MULTIPLIER = 2.2; // Ring size relative to finger length (REALISTIC SIZE)
 
   const isFrontCamera = useMemo(() => facingMode === "user", [facingMode]);
 
