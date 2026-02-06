@@ -24,8 +24,6 @@ import {
 import { ArrowLeft, Edit, Save, Trash2, Camera, Mail, Share2, Heart, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-
 const RingDetail = () => {
   const { ringId } = useParams();
   const navigate = useNavigate();
