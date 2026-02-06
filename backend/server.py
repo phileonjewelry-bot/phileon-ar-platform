@@ -320,11 +320,12 @@ async def create_session(
     ring_id: Optional[str] = Form(None)
 ):
     """Create a session with try-on screenshot"""
-    session = Session(ring_id=ring_id)
+    # Generate session ID first
+    session_id = str(uuid.uuid4())
     
     # Save screenshot
     file_ext = Path(screenshot.filename).suffix or ".jpg"
-    filename = f"{session.id}{file_ext}"
+    filename = f"{session_id}{file_ext}"
     file_path = SESSIONS_DIR / filename
     
     with open(file_path, "wb") as buffer:
@@ -333,7 +334,14 @@ async def create_session(
     
     # Generate URL
     asset_path = f"sessions/{filename}"
-    session.screenshot_url = get_asset_url(asset_path)
+    screenshot_url = get_asset_url(asset_path)
+    
+    # Create session object with all required fields
+    session = Session(
+        id=session_id,
+        ring_id=ring_id,
+        screenshot_url=screenshot_url
+    )
     
     # Save to database
     doc = session.model_dump()
