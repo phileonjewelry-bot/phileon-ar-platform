@@ -536,12 +536,12 @@ export default function TryOnWeb() {
         </div>
       )}
 
-      {/* Loading State */}
+      {/* Loading State - PHILEON LUXURY */}
       {status === "loading" && (
-        <div className="min-h-screen bg-black flex items-center justify-center px-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#0b0b0b] border border-[#1c1c1c] p-8 text-center">
-            <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-[#2a2a2a] border-t-[#d4af37]" />
-            <p className="text-white text-sm">Starting camera...</p>
+        <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-3xl bg-[rgba(10,10,10,0.75)] backdrop-blur-xl border border-[rgba(200,166,75,0.25)] p-8 text-center">
+            <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-[rgba(200,166,75,0.2)] border-t-[#C8A64B]" />
+            <p className="text-white text-sm font-semibold tracking-wide">Starting camera...</p>
           </div>
         </div>
       )}
