@@ -12,6 +12,7 @@ export default function TryOnWeb() {
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const captureCanvasRef = useRef(null); // Hidden canvas for final composite
   const rafRef = useRef(null);
 
   const [ring, setRing] = useState(null);
