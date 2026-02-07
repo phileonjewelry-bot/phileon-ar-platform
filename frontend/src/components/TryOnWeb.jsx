@@ -5,6 +5,38 @@ import { API, BACKEND_URL } from '../config';
 import { SessionContext } from '../App';
 import { Camera } from 'lucide-react';
 
+// Ring size calibration constants
+const RING_SIZE_TO_DIAMETER_MM = {
+  4: 14.9, 4.5: 15.3, 5: 15.7, 5.5: 16.1, 6: 16.5, 6.5: 16.9,
+  7: 17.3, 7.5: 17.7, 8: 18.1, 8.5: 18.5, 9: 18.9, 9.5: 19.4,
+  10: 19.8, 10.5: 20.2, 11: 20.6, 11.5: 21.0, 12: 21.4,
+  12.5: 21.8, 13: 22.2, 13.5: 22.6, 14: 23.0
+};
+
+const DEFAULT_RING_SIZE_US = 7;
+const DEFAULT_FIT_TUNE = 1.0;
+
+function safeNum(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function getSavedRingSize() {
+  try {
+    return safeNum(localStorage.getItem("phileon_ring_size_us"), DEFAULT_RING_SIZE_US);
+  } catch {
+    return DEFAULT_RING_SIZE_US;
+  }
+}
+
+function getSavedFitTune() {
+  try {
+    return safeNum(localStorage.getItem("phileon_fit_tune"), DEFAULT_FIT_TUNE);
+  } catch {
+    return DEFAULT_FIT_TUNE;
+  }
+}
+
 export default function TryOnWeb() {
   // Get ring context from multiple sources (priority: URL params > sessionStorage > route param)
   const { ringId: urlRingId } = useParams();
