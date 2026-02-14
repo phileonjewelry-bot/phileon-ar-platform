@@ -5,6 +5,9 @@ import { API, BACKEND_URL } from '../config';
 import { SessionContext } from '../App';
 import { Camera } from 'lucide-react';
 
+// LUXURY MODE: Disable debug panels in production
+const LUXURY_MODE = true;
+
 // Ring size calibration constants
 const RING_SIZE_TO_DIAMETER_MM = {
   4: 14.9, 4.5: 15.3, 5: 15.7, 5.5: 16.1, 6: 16.5, 6.5: 16.9,
@@ -15,6 +18,14 @@ const RING_SIZE_TO_DIAMETER_MM = {
 
 const DEFAULT_RING_SIZE_US = 7;
 const DEFAULT_FIT_TUNE = 1.0;
+
+// Clamp ring size to valid range
+function clampSize(size) {
+  const s = Number(size);
+  if (!s || s < 4) return 7;
+  if (s > 14) return 14;
+  return s;
+}
 
 function safeNum(v, fallback) {
   const n = Number(v);
