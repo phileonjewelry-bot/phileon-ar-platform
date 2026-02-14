@@ -460,7 +460,9 @@ export default function TryOnWeb() {
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
-      console.log("[CANVAS] Resized to:", cw, "x", ch);
+      if (!LUXURY_MODE) {
+        console.log("[CANVAS] Resized to:", cw, "x", ch);
+      }
     }
 
     // Clear + draw camera
