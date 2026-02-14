@@ -243,6 +243,8 @@ export default function TryOnWeb() {
   const [status, setStatus] = useState("idle"); // idle | loading | running | error
   const [msg, setMsg] = useState("");
   const [facingMode, setFacingMode] = useState("environment"); // default back camera
+  const [isStartingCamera, setIsStartingCamera] = useState(false);
+  const [cameraError, setCameraError] = useState("");
 
   // MediaPipe
   const handLandmarkerRef = useRef(null);
@@ -253,6 +255,22 @@ export default function TryOnWeb() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [toast, setToast] = useState("");
   const captureTimeoutRef = useRef(null);
+
+  // AR Try-On Defaults from localStorage
+  const safeLS = (k, fallback) => {
+    try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; }
+  };
+
+  const defaultHand = safeLS("phileon_hand", "right");
+  const defaultFinger = safeLS("phileon_finger", "ring");
+  const defaultSize = parseFloat(safeLS("phileon_ring_size_us", "10"));
+  const defaultFine = parseFloat(safeLS("phileon_ring_finetune", "0"));
+
+  // Applied AR settings (used in tracking)
+  const [appliedHand, setAppliedHand] = useState(defaultHand);
+  const [appliedFinger, setAppliedFinger] = useState(defaultFinger);
+  const [appliedRingSize, setAppliedRingSize] = useState(defaultSize);
+  const [appliedFineTunePct, setAppliedFineTunePct] = useState(defaultFine);
 
   // Stabilization state - PRODUCTION QUALITY TRACKING
   const smoothRef = useRef({
