@@ -233,44 +233,51 @@ export default function TryOnWeb() {
     if (ringImageUrl) sessionStorage.setItem("phileon_tryon_ringImageUrl", ringImageUrl);
   }, [ringId, ringImageUrl]);
 
+  // ===== Camera / lifecycle refs =====
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const captureCanvasRef = useRef(null); // Hidden canvas for final composite
+  const streamRef = useRef(null);
   const rafRef = useRef(null);
-  const streamRef = useRef(null); // Track camera stream for cleanup
-
-  const [ring, setRing] = useState(null);
-  const [status, setStatus] = useState("idle"); // idle | loading | running | error
-  const [msg, setMsg] = useState("");
-  const [facingMode, setFacingMode] = useState("environment"); // default back camera
-  const [isStartingCamera, setIsStartingCamera] = useState(false);
-  const [cameraError, setCameraError] = useState("");
-
-  // MediaPipe
   const handLandmarkerRef = useRef(null);
-
-  // Ring image
   const ringImgRef = useRef(null);
+  const captureTimeoutRef = useRef(null);
+
+  // ===== UI states =====
+  const [ring, setRing] = useState(null);
+  const [cameraStatus, setCameraStatus] = useState("idle"); // "idle" | "starting" | "running" | "error"
+  const [cameraError, setCameraError] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
   const [ringReady, setRingReady] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [toast, setToast] = useState("");
-  const captureTimeoutRef = useRef(null);
+  const [facingMode, setFacingMode] = useState("environment");
 
-  // AR Try-On Defaults from localStorage
-  const safeLS = (k, fallback) => {
+  // ===== LocalStorage helpers =====
+  const safeLSGet = (k, fallback) => {
     try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; }
   };
+  const safeLSSet = (k, v) => {
+    try { localStorage.setItem(k, v); } catch {}
+  };
 
-  const defaultHand = safeLS("phileon_hand", "right");
-  const defaultFinger = safeLS("phileon_finger", "ring");
-  const defaultSize = parseFloat(safeLS("phileon_ring_size_us", "10"));
-  const defaultFine = parseFloat(safeLS("phileon_ring_finetune", "0"));
+  // ===== Ring sizing defaults =====
+  const HANDS = ["left", "right"];
+  const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
+  const SIZE_OPTIONS = [
+    4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14
+  ];
 
-  // Applied AR settings (used in tracking)
-  const [appliedHand, setAppliedHand] = useState(defaultHand);
-  const [appliedFinger, setAppliedFinger] = useState(defaultFinger);
-  const [appliedRingSize, setAppliedRingSize] = useState(defaultSize);
-  const [appliedFineTunePct, setAppliedFineTunePct] = useState(defaultFine);
+  // ===== Preview + Applied (Settings modal) =====
+  const [hand, setHand] = useState(safeLSGet("phileon_hand", "right"));
+  const [finger, setFinger] = useState(safeLSGet("phileon_finger", "ring"));
+  const [ringSize, setRingSize] = useState(parseFloat(safeLSGet("phileon_ring_size_us", "10")));
+  const [fineTunePct, setFineTunePct] = useState(parseFloat(safeLSGet("phileon_ring_finetune", "0")));
+
+  const [appliedHand, setAppliedHand] = useState(safeLSGet("phileon_hand", "right"));
+  const [appliedFinger, setAppliedFinger] = useState(safeLSGet("phileon_finger", "ring"));
+  const [appliedRingSize, setAppliedRingSize] = useState(parseFloat(safeLSGet("phileon_ring_size_us", "10")));
+  const [appliedFineTunePct, setAppliedFineTunePct] = useState(parseFloat(safeLSGet("phileon_ring_finetune", "0")));
 
   // Stabilization state - PRODUCTION QUALITY TRACKING
   const smoothRef = useRef({
