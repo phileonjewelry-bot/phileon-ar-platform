@@ -237,6 +237,7 @@ export default function TryOnWeb() {
   const canvasRef = useRef(null);
   const captureCanvasRef = useRef(null); // Hidden canvas for final composite
   const rafRef = useRef(null);
+  const streamRef = useRef(null); // Track camera stream for cleanup
 
   const [ring, setRing] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | loading | running | error
