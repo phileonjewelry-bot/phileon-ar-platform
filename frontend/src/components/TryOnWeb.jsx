@@ -295,10 +295,11 @@ export default function TryOnWeb() {
   // Fetch ring + load ring image with cache-bust
   useEffect(() => {
     let cancelled = false;
+    let forceEnableTimeout;
     
     // Safety timeout: force enable after 5 seconds even if image fails
-    const forceEnableTimeout = setTimeout(() => {
-      if (!ringReady && !cancelled) {
+    forceEnableTimeout = setTimeout(() => {
+      if (!cancelled) {
         console.warn("[RING] Timeout reached, force enabling button");
         setRingReady(true);
         if (!ringImgRef.current) {
