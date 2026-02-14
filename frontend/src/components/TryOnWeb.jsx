@@ -144,100 +144,90 @@ export default function TryOnWeb() {
 
     setCameraError("");
     setCameraStatus("starting");
+    console.log("[CAMERA] Starting...");
 
-    // HARD TIMEOUT (8 seconds)
-    const HARD_TIMEOUT_MS = 8000;
-    const hardTimeout = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("Camera start timeout (8s)")), HARD_TIMEOUT_MS)
-    );
+    // Wait for video element to mount (Android fix)
+    let attempts = 0;
+    while (!videoRef.current && attempts < 20) {
+      await new Promise(r => setTimeout(r, 100));
+      attempts++;
+    }
+
+    const video = videoRef.current;
+
+    if (!video) {
+      console.error("[CAMERA] Video element not mounted");
+      setCameraError("Video element not found");
+      setCameraStatus("error");
+      return;
+    }
 
     try {
-      // Ensure video element exists
-      if (!videoRef.current) {
-        await new Promise(r => setTimeout(r, 250));
-        if (!videoRef.current) throw new Error("Video element not mounted");
+      // Stop previous stream
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
       }
 
-      // Stop previous stream
-      stopCamera();
-
-      // Request camera
-      const constraints = {
-        audio: false,
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "environment",
           width: { ideal: 1280 },
           height: { ideal: 720 }
-        }
-      };
+        },
+        audio: false
+      });
 
-      const startPromise = (async () => {
-        console.log("[CAMERA] Requesting getUserMedia...");
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        streamRef.current = stream;
+      streamRef.current = stream;
+      video.srcObject = stream;
 
-        const video = videoRef.current;
-        video.setAttribute("playsinline", "true");
-        video.muted = true;
-        video.autoplay = true;
-        video.srcObject = stream;
+      // Wait for metadata
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          reject(new Error("metadata timeout"));
+        }, 8000);
 
-        // STEP 1: Wait for loadedmetadata
-        console.log("[CAMERA] Waiting for loadedmetadata...");
-        await waitForEvent(video, "loadedmetadata", 5000);
+        video.onloadedmetadata = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+      });
 
-        // STEP 2: Call play()
-        console.log("[CAMERA] Calling video.play()...");
-        const playResult = video.play();
-        if (playResult && typeof playResult.then === "function") {
-          await playResult;
-        }
+      await video.play();
 
-        // STEP 3: Wait for playing event
-        console.log("[CAMERA] Waiting for playing event...");
-        await waitForEvent(video, "playing", 5000);
+      console.log("[CAMERA] ✅ Ready:", video.videoWidth, "x", video.videoHeight);
 
-        console.log("[CAMERA] ✅ Camera ready:", video.videoWidth, "x", video.videoHeight);
+      // Initialize MediaPipe if needed
+      if (!handLandmarkerRef.current) {
+        console.log("[CAMERA] Initializing MediaPipe...");
+        await initMediaPipe();
+        console.log("[CAMERA] ✅ MediaPipe ready");
+      }
 
-        // Initialize MediaPipe if needed
-        if (!handLandmarkerRef.current) {
-          console.log("[CAMERA] Initializing MediaPipe...");
-          await initMediaPipe();
-          console.log("[CAMERA] ✅ MediaPipe ready");
-        }
+      // Start AR loop
+      rafRef.current = requestAnimationFrame(loop);
 
-        // Start AR loop
-        rafRef.current = requestAnimationFrame(loop);
-        
-        setCameraStatus("running");
-        return true;
-      })();
+      setCameraStatus("running");
+      console.log("[CAMERA] Running");
 
-      await Promise.race([startPromise, hardTimeout]);
+    } catch (err) {
+      console.error("[CAMERA] Failed:", err);
 
-    } catch (e) {
-      console.error("[CAMERA] startCamera failed:", e);
-
-      // Cleanup
-      stopCamera();
-
-      // Set error state
-      setCameraStatus("error");
-      
       let errorMsg = "Camera failed to start. ";
-      if (e.name === "NotAllowedError") {
+      if (err.name === "NotAllowedError") {
         errorMsg += "Permission denied. Allow camera access in browser settings.";
-      } else if (e.name === "NotFoundError") {
+      } else if (err.name === "NotFoundError") {
         errorMsg += "No camera found.";
-      } else if (e.name === "NotReadableError") {
+      } else if (err.name === "NotReadableError") {
         errorMsg += "Camera is in use by another app.";
-      } else if (e.message?.includes("timeout")) {
+      } else if (err.message?.includes("timeout")) {
         errorMsg += "Camera took too long to respond.";
       } else {
-        errorMsg += e.message || "Unknown error";
+        errorMsg += err.message || "Unknown error";
       }
 
       setCameraError(errorMsg);
+      setCameraStatus("error");
     }
   };
 
