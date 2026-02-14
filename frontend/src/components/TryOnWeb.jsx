@@ -354,7 +354,8 @@ export default function TryOnWeb() {
         console.log("[RING] Loading image from API:", imageUrlWithCacheBust);
 
         const img = new Image();
-        img.crossOrigin = "anonymous";
+        // Don't use crossOrigin for same-origin images
+        // img.crossOrigin = "anonymous";
         img.onload = () => {
           if (cancelled) return;
           ringImgRef.current = img;
@@ -364,11 +365,20 @@ export default function TryOnWeb() {
         img.onerror = (e) => {
           console.error("[RING] Image load failed from API, trying fallback:", e);
           // Try fallback image
-          img.src = "/luxury/fallback-ring.png";
-          img.onerror = () => {
+          const fallbackImg = new Image();
+          fallbackImg.onload = () => {
+            if (cancelled) return;
+            ringImgRef.current = fallbackImg;
+            setRingReady(true);
+            console.log("[RING] Fallback image loaded");
+          };
+          fallbackImg.onerror = () => {
             console.error("[RING] Fallback image also failed");
             setMsg("Ring image failed to load. Please try again.");
+            // Force enable anyway with dummy image
+            setRingReady(true);
           };
+          fallbackImg.src = "/luxury/fallback-ring.png";
         };
         img.src = imageUrlWithCacheBust;
       } catch (e) {
