@@ -737,18 +737,21 @@ export default function TryOnWeb() {
       const st = smoothRef.current;
       if (st.has && now - st.lastSeenTs < HOLD_MS) {
         const w = st.scale;
-        const h = st.scale;
+        
+        // Use default tilt for hold mode (no Z-depth available)
+        const diameterPx = clamp(w * 1.0, 48, 220);
+        const thicknessPx = clamp(diameterPx * 0.10, 10, 18);
         
         // LUXURY PHASE 2: 3D wrapped ring effect (hold mode)
         drawLuxuryRingWrap({
           ctx,
           cx: st.x,
           cy: st.y,
-          angle: st.angle + Math.PI / 2,
-          diameterPx: w,
-          tilt: 0.55,
-          thicknessPx: Math.max(8, w * 0.08),
-          shadowStrength: 0.22
+          angle: st.angle,
+          diameterPx,
+          tilt: 0.55,  // Default tilt when hand not detected
+          thicknessPx,
+          shadowStrength: 0.18
         });
       }
     }
