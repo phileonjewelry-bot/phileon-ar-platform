@@ -481,6 +481,10 @@ export default function TryOnWeb() {
   }
 
   async function startCamera() {
+    console.log("[CAMERA] 🎬 Start button clicked!");
+    console.log("[CAMERA] Current status:", status);
+    console.log("[CAMERA] Ring ready:", ringReady);
+    
     try {
       // Wait for component to mount (critical for Android Chrome)
       if (!videoRef.current) {
@@ -489,6 +493,7 @@ export default function TryOnWeb() {
         return;
       }
 
+      console.log("[CAMERA] Setting status to loading...");
       setStatus("loading");
       setMsg("");
 
