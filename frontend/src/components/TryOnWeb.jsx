@@ -721,14 +721,18 @@ export default function TryOnWeb() {
       if (st.has && now - st.lastSeenTs < HOLD_MS) {
         const w = st.scale;
         const h = st.scale;
-        ctx.save();
-        ctx.translate(st.x, st.y);
-        ctx.rotate(st.angle);
-        ctx.globalCompositeOperation = "source-over";
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
-        ctx.restore();
+        
+        // LUXURY PHASE 2: 3D wrapped ring effect (hold mode)
+        drawLuxuryRingWrap({
+          ctx,
+          cx: st.x,
+          cy: st.y,
+          angle: st.angle + Math.PI / 2,
+          diameterPx: w,
+          tilt: 0.55,
+          thicknessPx: Math.max(8, w * 0.08),
+          shadowStrength: 0.22
+        });
       }
     }
 
