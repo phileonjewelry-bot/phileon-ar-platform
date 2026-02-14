@@ -732,15 +732,6 @@ export default function TryOnWeb() {
         </div>
       )}
       
-      {/* Hidden video element - always rendered so ref is available */}
-      <video 
-        ref={videoRef} 
-        playsInline 
-        muted 
-        className="hidden"
-        style={{ pointerEvents: "none" }}
-      />
-      
       {/* Hidden capture canvas for final composite */}
       <canvas ref={captureCanvasRef} style={{ display: 'none' }} />
       
