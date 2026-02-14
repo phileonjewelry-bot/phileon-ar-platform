@@ -425,6 +425,7 @@ export default function TryOnWeb() {
 
     return () => {
       cancelled = true;
+      clearTimeout(forceEnableTimeout);
     };
   }, [ringId, ringImageUrl]);
 
