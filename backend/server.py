@@ -71,6 +71,12 @@ class Ring(BaseModel):
     status: Literal["draft", "active", "archived"] = "draft"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     images: List[RingImage] = Field(default_factory=list)
+    
+    # AR Try-On Defaults
+    default_hand: Optional[str] = "right"
+    default_finger: Optional[str] = "ring"
+    default_ring_size_us: Optional[float] = 10.0
+    default_finetune_pct: Optional[float] = 0.0
 
 
 class RingCreate(BaseModel):
@@ -78,6 +84,12 @@ class RingCreate(BaseModel):
     description: str
     base_price: float
     currency: Literal["USD", "CAD"] = "USD"
+    
+    # AR Try-On Defaults
+    default_hand: Optional[str] = "right"
+    default_finger: Optional[str] = "ring"
+    default_ring_size_us: Optional[float] = 10.0
+    default_finetune_pct: Optional[float] = 0.0
 
 
 class RingUpdate(BaseModel):
@@ -86,6 +98,12 @@ class RingUpdate(BaseModel):
     base_price: Optional[float] = None
     currency: Optional[Literal["USD", "CAD"]] = None
     status: Optional[Literal["draft", "active", "archived"]] = None
+    
+    # AR Try-On Defaults
+    default_hand: Optional[str] = None
+    default_finger: Optional[str] = None
+    default_ring_size_us: Optional[float] = None
+    default_finetune_pct: Optional[float] = None
 
 
 class Session(BaseModel):
