@@ -854,8 +854,17 @@ export default function TryOnWeb() {
           </div>
 
           {/* Canvas fullscreen - absolute positioning with pointer-events-none */}
-          <div className="fixed inset-0 pointer-events-none">
-            <canvas ref={canvasRef} className="h-full w-full" style={{ transformOrigin: 'center' }} />
+          <div className="fixed inset-0 pointer-events-none" style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
+            <canvas 
+              ref={canvasRef} 
+              className="w-full h-full" 
+              style={{ 
+                display: 'block',
+                width: '100%', 
+                height: '100%',
+                objectFit: 'cover'
+              }} 
+            />
           </div>
 
           {/* Controls - Higher z-index to ensure clickability */}
