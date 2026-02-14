@@ -1045,7 +1045,10 @@ export default function TryOnWeb() {
 
             {/* CTA */}
             <button
-              onClick={startCamera}
+              onClick={() => {
+                console.log("[UI] Button clicked! ringReady:", ringReady);
+                startCamera();
+              }}
               disabled={!ringReady}
               className={`mt-8 w-full rounded-full py-3.5 text-sm font-semibold tracking-wide transition-all active:scale-[0.98] ${
                 ringReady 
