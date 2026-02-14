@@ -545,13 +545,20 @@ export default function TryOnWeb() {
   }
 
   function stopCamera() {
+    // Stop animation loop
     cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
 
+    // Stop camera stream using streamRef
+    if (streamRef.current) {
+      console.log("[CAMERA] Stopping stream...");
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+
+    // Clear video element
     const video = videoRef.current;
-    if (video?.srcObject) {
-      const tracks = video.srcObject.getTracks();
-      tracks.forEach((t) => t.stop());
+    if (video) {
       video.srcObject = null;
     }
 
