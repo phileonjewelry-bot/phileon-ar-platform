@@ -411,27 +411,33 @@ export default function TryOnWeb() {
 
   async function startCamera() {
     try {
+      // Wait for component to mount (critical for Android Chrome)
+      if (!videoRef.current) {
+        console.warn("[CAMERA] Video ref not ready, delaying...");
+        setTimeout(startCamera, 300);
+        return;
+      }
+
       setStatus("loading");
       setMsg("");
 
-      // Debug: Check if getUserMedia is available
+      // Debug logging
       console.log("🎥 Camera Debug:");
       console.log("- getUserMedia available:", !!navigator.mediaDevices?.getUserMedia);
       console.log("- Running in iframe:", window.self !== window.top);
       console.log("- Protocol:", window.location.protocol);
-      console.log("- Host:", window.location.host);
 
-      // CRITICAL: Check if video element exists BEFORE requesting camera
-      const video = videoRef.current;
-      if (!video) {
-        throw new Error("Video element not found. Component may have unmounted.");
+      // Stop previous stream if exists (important for camera switching)
+      if (streamRef.current) {
+        console.log("[CAMERA] Stopping previous stream...");
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
       }
-      console.log("- Video element:", video.tagName, "ready");
 
       const constraints = {
         audio: false,
         video: {
-          facingMode: { ideal: facingMode },
+          facingMode: facingMode,
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
@@ -439,51 +445,52 @@ export default function TryOnWeb() {
 
       console.log("- Requesting camera with constraints:", constraints);
 
-      // 1. Request camera
+      // Request camera stream
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       console.log("✅ Camera stream acquired:", stream.id);
-      console.log("- Video tracks:", stream.getVideoTracks().map(t => ({
-        label: t.label,
-        enabled: t.enabled,
-        readyState: t.readyState
-      })));
+      
+      // Store stream reference for cleanup
+      streamRef.current = stream;
 
       // Double-check video element still exists after async operation
       if (!videoRef.current) {
         // Stop the stream if component unmounted
         stream.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
         throw new Error("Component unmounted during camera initialization");
       }
 
+      const video = videoRef.current;
       video.srcObject = stream;
 
-      // 2. Wait for video metadata to load
-      await new Promise((resolve) => {
-        video.onloadedmetadata = resolve;
-      });
-      console.log("✅ Video metadata loaded:", video.videoWidth, "x", video.videoHeight);
-
-      // 3. Play video
+      // Wait for video to be ready and play
       await video.play();
-      console.log("✅ Video playing");
+      console.log("✅ Video playing:", video.videoWidth, "x", video.videoHeight);
 
-      // 4. NOW initialize MediaPipe (after video is ready)
+      // Initialize MediaPipe (after video is ready)
       if (!handLandmarkerRef.current) {
         setMsg("Initializing hand tracking...");
         await initMediaPipe();
         console.log("✅ MediaPipe initialized");
       }
 
-      // 5. Start tracking loop
+      // Start tracking loop
       setStatus("running");
       rafRef.current = requestAnimationFrame(loop);
       console.log("✅ AR tracking started");
+
     } catch (e) {
       console.error("❌ Camera error:", {
         name: e.name,
         message: e.message,
         stack: e.stack
       });
+
+      // Clean up stream on error
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
 
       // Provide detailed error messages
       let errorMsg = "Camera access failed. ";
