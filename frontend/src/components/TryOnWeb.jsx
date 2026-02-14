@@ -389,6 +389,36 @@ export default function TryOnWeb() {
     };
   }, [ringId, ringImageUrl]);
 
+  // Cleanup camera stream on unmount
+  useEffect(() => {
+    let mounted = true;
+
+    // Small delay ensures DOM is ready (critical for Android Chrome)
+    const initTimer = setTimeout(() => {
+      if (mounted && videoRef.current) {
+        console.log("[INIT] Component mounted, video ref ready");
+      }
+    }, 300);
+
+    return () => {
+      mounted = false;
+      clearTimeout(initTimer);
+
+      // Clean up camera stream on unmount
+      if (streamRef.current) {
+        console.log("[CLEANUP] Stopping camera stream on unmount");
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
+
+      // Stop animation loop
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
   // Toast helper for tap feedback
   function safeToast(msg) {
     console.log("[CAPTURE]", msg);
