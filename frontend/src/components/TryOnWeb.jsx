@@ -49,6 +49,157 @@ function getSavedFitTune() {
   }
 }
 
+// ===============================
+// PHILEON LUXURY PHASE 2: WRAP RING
+// ===============================
+
+function lerp(a, b, t) { 
+  return a + (b - a) * t; 
+}
+
+function clamp(n, min, max) { 
+  return Math.max(min, Math.min(max, n)); 
+}
+
+function getFingerAxis(landmarks, mcpIndex) {
+  const mcp = landmarks[mcpIndex];
+  const pip = landmarks[mcpIndex + 1];
+  const dx = pip.x - mcp.x;
+  const dy = pip.y - mcp.y;
+  const angle = Math.atan2(dy, dx);
+  return { mcp, pip, angle };
+}
+
+// Approximate "finger band" mask (where finger would occlude the back arc)
+// This is not perfect segmentation, but it looks premium when tuned.
+function drawFingerBandMask(ctx, cx, cy, angle, bandW, bandH) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  // Rounded rect
+  const x = -bandW / 2;
+  const y = -bandH / 2;
+  const r = Math.min(18, bandH * 0.45);
+
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + bandW - r, y);
+  ctx.quadraticCurveTo(x + bandW, y, x + bandW, y + r);
+  ctx.lineTo(x + bandW, y + bandH - r);
+  ctx.quadraticCurveTo(x + bandW, y + bandH, x + bandW - r, y + bandH);
+  ctx.lineTo(x + r, y + bandH);
+  ctx.quadraticCurveTo(x, y + bandH, x, y + bandH - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// Metallic stroke (Cartier-ish gold feel)
+function strokeLuxuryMetal(ctx, rx, ry) {
+  const grad = ctx.createLinearGradient(-rx, -ry, rx, ry);
+  grad.addColorStop(0.00, "rgba(255, 238, 186, 0.95)");
+  grad.addColorStop(0.20, "rgba(201, 162, 39, 0.95)");
+  grad.addColorStop(0.55, "rgba(120, 86, 18, 0.95)");
+  grad.addColorStop(0.75, "rgba(255, 216, 115, 0.95)");
+  grad.addColorStop(1.00, "rgba(201, 162, 39, 0.95)");
+
+  ctx.strokeStyle = grad;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+}
+
+function drawLuxuryRingWrap({
+  ctx,
+  cx, cy,
+  angle,
+  diameterPx,
+  tilt = 0.55,          // perspective squash
+  thicknessPx = 12,      // ring thickness
+  shadowStrength = 0.22, // 0..1
+}) {
+  const rx = diameterPx * 0.50;
+  const ry = rx * tilt;
+
+  // Offscreen for back arc so we can mask it cleanly
+  const off = document.createElement("canvas");
+  off.width = ctx.canvas.width;
+  off.height = ctx.canvas.height;
+  const octx = off.getContext("2d");
+
+  // ---- BACK ARC (masked behind finger band)
+  octx.save();
+  octx.translate(cx, cy);
+  octx.rotate(angle);
+
+  octx.lineWidth = thicknessPx;
+
+  // Back half arc (PI → 0)
+  octx.beginPath();
+  octx.ellipse(0, 0, rx, ry, 0, Math.PI, 0, true);
+  strokeLuxuryMetal(octx, rx, ry);
+
+  // Add subtle back highlight
+  octx.globalAlpha = 0.35;
+  octx.lineWidth = Math.max(2, thicknessPx * 0.22);
+  octx.strokeStyle = "rgba(255,255,255,0.55)";
+  octx.beginPath();
+  octx.ellipse(0, -thicknessPx * 0.10, rx * 0.98, ry * 0.98, 0, Math.PI, 0, true);
+  octx.stroke();
+  octx.globalAlpha = 1;
+  octx.restore();
+
+  // Mask out where the finger sits (so back arc looks wrapped behind)
+  octx.save();
+  octx.globalCompositeOperation = "destination-out";
+  octx.fillStyle = "rgba(0,0,0,1)";
+  // Band dims tuned for realism: wider than thickness, not too tall
+  const bandW = rx * 1.55;
+  const bandH = thicknessPx * 1.55;
+  drawFingerBandMask(octx, cx, cy, angle, bandW, bandH);
+  octx.restore();
+
+  // Draw masked back arc onto main
+  ctx.drawImage(off, 0, 0);
+
+  // ---- SHADOW (sells realism)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.globalAlpha = shadowStrength;
+  ctx.fillStyle = "rgba(0,0,0,0.75)";
+  ctx.beginPath();
+  ctx.ellipse(thicknessPx * 0.12, thicknessPx * 0.18, rx * 0.92, ry * 0.72, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // ---- FRONT ARC (always on top)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  ctx.lineWidth = thicknessPx;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI, false);
+  strokeLuxuryMetal(ctx, rx, ry);
+
+  // Front specular highlight (Cartier-level feel)
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = Math.max(2, thicknessPx * 0.20);
+  ctx.strokeStyle = "rgba(255,255,255,0.70)";
+  ctx.beginPath();
+  ctx.ellipse(0, -thicknessPx * 0.18, rx * 0.96, ry * 0.96, 0, 0, Math.PI, false);
+  ctx.stroke();
+
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
 export default function TryOnWeb() {
   // Get ring context from multiple sources (priority: URL params > sessionStorage > route param)
   const { ringId: urlRingId } = useParams();
