@@ -698,16 +698,17 @@ export default function TryOnWeb() {
           console.log("[DRAW] Ring at:", st.x.toFixed(1), st.y.toFixed(1), "scale:", st.scale.toFixed(1), "angle:", st.angle.toFixed(2));
         }
 
-        ctx.save();
-        ctx.translate(st.x, st.y);
-        ctx.rotate(st.angle);
-        ctx.globalCompositeOperation = "source-over";
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-
-        // Center ring on finger
-        ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
-        ctx.restore();
+        // LUXURY PHASE 2: 3D wrapped ring effect
+        drawLuxuryRingWrap({
+          ctx,
+          cx: st.x,
+          cy: st.y,
+          angle: st.angle + Math.PI / 2, // Perpendicular to finger
+          diameterPx: w,
+          tilt: 0.55,
+          thicknessPx: Math.max(8, w * 0.08),
+          shadowStrength: 0.22
+        });
       }
     } catch (e) {
       // Ignore frame processing errors
