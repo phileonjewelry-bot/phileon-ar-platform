@@ -14,12 +14,30 @@ import { toast } from 'sonner';
 const CreateRing = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  
+  // LocalStorage helpers
+  const safeLSGet = (k, fallback) => {
+    try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; }
+  };
+  const safeLSSet = (k, v) => {
+    try { localStorage.setItem(k, v); } catch {}
+  };
+
   const [formData, setFormData] = useState({
     name: '',
     description: '',
     base_price: '',
-    currency: 'USD'
+    currency: 'USD',
+    // AR Try-On Defaults
+    default_hand: safeLSGet("phileon_hand", "right"),
+    default_finger: safeLSGet("phileon_finger", "ring"),
+    default_ring_size_us: parseFloat(safeLSGet("phileon_ring_size_us", "10")),
+    default_finetune_pct: parseFloat(safeLSGet("phileon_ring_finetune", "0"))
   });
+
+  const HANDS = ["left", "right"];
+  const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
+  const SIZE_OPTIONS = [4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,6 +49,13 @@ const CreateRing = () => {
 
     try {
       setLoading(true);
+      
+      // Save AR defaults to localStorage
+      safeLSSet("phileon_hand", formData.default_hand);
+      safeLSSet("phileon_finger", formData.default_finger);
+      safeLSSet("phileon_ring_size_us", String(formData.default_ring_size_us));
+      safeLSSet("phileon_ring_finetune", String(formData.default_finetune_pct));
+      
       const response = await axios.post(`${API}/rings`, {
         ...formData,
         base_price: parseFloat(formData.base_price)
@@ -69,20 +94,22 @@ const CreateRing = () => {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
+              {/* Basic Info */}
               <div className="space-y-2">
-                <Label htmlFor="name">Ring Name *</Label>
+                <Label htmlFor="name" className="text-gray-900 font-medium">Ring Name *</Label>
                 <Input
                   id="name"
                   data-testid="ring-name-input"
                   placeholder="e.g., Diamond Solitaire"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="text-gray-900 placeholder:text-gray-400"
                   required
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="description">Description *</Label>
+                <Label htmlFor="description" className="text-gray-900 font-medium">Description *</Label>
                 <Textarea
                   id="description"
                   data-testid="ring-description-input"
@@ -90,13 +117,14 @@ const CreateRing = () => {
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   rows={4}
+                  className="text-gray-900 placeholder:text-gray-400"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="price">Base Price *</Label>
+                  <Label htmlFor="price" className="text-gray-900 font-medium">Base Price *</Label>
                   <Input
                     id="price"
                     data-testid="ring-price-input"
@@ -106,17 +134,18 @@ const CreateRing = () => {
                     placeholder="0.00"
                     value={formData.base_price}
                     onChange={(e) => setFormData({ ...formData, base_price: e.target.value })}
+                    className="text-gray-900 placeholder:text-gray-400"
                     required
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="currency">Currency *</Label>
+                  <Label htmlFor="currency" className="text-gray-900 font-medium">Currency *</Label>
                   <Select
                     value={formData.currency}
                     onValueChange={(value) => setFormData({ ...formData, currency: value })}
                   >
-                    <SelectTrigger data-testid="ring-currency-select">
+                    <SelectTrigger data-testid="ring-currency-select" className="text-gray-900">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -124,6 +153,98 @@ const CreateRing = () => {
                       <SelectItem value="CAD">CAD (CA$)</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+
+              {/* AR Try-On Defaults */}
+              <div className="mt-6 pt-6 border-t border-gray-200">
+                <div className="mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900">AR Try-On Defaults</h3>
+                  <p className="text-sm text-gray-600 mt-1">
+                    Set default hand, finger, and sizing for the AR experience
+                  </p>
+                </div>
+
+                {/* Hand */}
+                <div className="space-y-2 mb-4">
+                  <Label className="text-gray-900 font-medium">Default Hand</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {HANDS.map(h => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, default_hand: h })}
+                        className={`rounded-lg px-4 py-3 font-medium transition ${
+                          formData.default_hand === h
+                            ? "bg-purple-600 text-white"
+                            : "bg-gray-100 text-gray-900 hover:bg-gray-200"
+                        }`}
+                      >
+                        {h === "left" ? "👈 Left" : "Right 👉"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Finger */}
+                <div className="space-y-2 mb-4">
+                  <Label className="text-gray-900 font-medium">Default Finger</Label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {FINGERS.map(f => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, default_finger: f })}
+                        className={`rounded-lg px-3 py-2 text-sm font-medium capitalize transition ${
+                          formData.default_finger === f
+                            ? "bg-purple-600 text-white"
+                            : "bg-gray-100 text-gray-900 hover:bg-gray-200"
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Ring Size */}
+                <div className="space-y-2 mb-4">
+                  <Label htmlFor="default_ring_size" className="text-gray-900 font-medium">Default US Ring Size</Label>
+                  <Select
+                    value={String(formData.default_ring_size_us)}
+                    onValueChange={(value) => setFormData({ ...formData, default_ring_size_us: parseFloat(value) })}
+                  >
+                    <SelectTrigger className="text-gray-900">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SIZE_OPTIONS.map(s => (
+                        <SelectItem key={s} value={String(s)}>
+                          US {s}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Fine Tune */}
+                <div className="space-y-2">
+                  <Label className="text-gray-900 font-medium">
+                    Default Fine-tune: <span className="text-purple-600">{formData.default_finetune_pct}%</span>
+                  </Label>
+                  <input
+                    type="range"
+                    min={-20}
+                    max={20}
+                    step={1}
+                    value={formData.default_finetune_pct}
+                    onChange={(e) => setFormData({ ...formData, default_finetune_pct: parseFloat(e.target.value) })}
+                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-purple-600"
+                  />
+                  <div className="flex justify-between text-xs text-gray-500">
+                    <span>Tighter</span>
+                    <span>Looser</span>
+                  </div>
                 </div>
               </div>
 
@@ -139,7 +260,7 @@ const CreateRing = () => {
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="flex-1 bg-purple-600 hover:bg-purple-700"
+                  className="flex-1 bg-purple-600 hover:bg-purple-700 text-white"
                   data-testid="create-ring-submit-btn"
                 >
                   {loading ? (
@@ -150,7 +271,7 @@ const CreateRing = () => {
                   ) : (
                     <>
                       <Save className="w-4 h-4 mr-2" />
-                      Create & Upload Images
+                      Create Ring
                     </>
                   )}
                 </Button>
