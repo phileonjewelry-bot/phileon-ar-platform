@@ -432,11 +432,13 @@ export default function TryOnWeb() {
 
     const ctx = canvas.getContext("2d", { alpha: true });
 
-    const cw = canvas.clientWidth;
-    const ch = canvas.clientHeight;
+    // Use window dimensions for TRUE fullscreen
+    const cw = window.innerWidth;
+    const ch = window.innerHeight;
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
+      console.log("[CANVAS] Resized to:", cw, "x", ch);
     }
 
     // Clear + draw camera
