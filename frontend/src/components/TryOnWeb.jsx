@@ -499,67 +499,70 @@ export default function TryOnWeb() {
   }
 
   async function startCamera() {
-    console.log("[CAMERA] 🎬 Start button clicked!");
-    console.log("[CAMERA] Current status:", status);
-    console.log("[CAMERA] Ring ready:", ringReady);
-    
     try {
-      // Wait for component to mount (critical for Android Chrome)
-      if (!videoRef.current) {
-        console.warn("[CAMERA] Video ref not ready, delaying...");
-        setTimeout(startCamera, 300);
+      setCameraError("");
+      setIsStartingCamera(true);
+
+      // HARD GUARD: video element must exist
+      const video = videoRef.current;
+      if (!video) {
+        console.warn("[CAM] videoRef not ready, retrying...");
+        setTimeout(() => startCamera(), 250);
         return;
       }
 
-      console.log("[CAMERA] Setting status to loading...");
-      setStatus("loading");
-      setMsg("");
-
-      // Debug logging
-      console.log("🎥 Camera Debug:");
-      console.log("- getUserMedia available:", !!navigator.mediaDevices?.getUserMedia);
-      console.log("- Running in iframe:", window.self !== window.top);
-      console.log("- Protocol:", window.location.protocol);
-
-      // Stop previous stream if exists (important for camera switching)
+      // Stop any previous stream cleanly
       if (streamRef.current) {
-        console.log("[CAMERA] Stopping previous stream...");
-        streamRef.current.getTracks().forEach(t => t.stop());
+        console.log("[CAM] Stopping previous stream...");
+        streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
 
+      // Make sure video is configured for mobile
+      video.setAttribute("playsinline", "true");
+      video.muted = true;
+      video.autoplay = true;
+
+      // Request camera
       const constraints = {
         audio: false,
         video: {
           facingMode: facingMode,
           width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
+          height: { ideal: 720 }
+        }
       };
 
-      console.log("- Requesting camera with constraints:", constraints);
-
-      // Request camera stream
+      console.log("[CAM] Requesting getUserMedia...");
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      console.log("✅ Camera stream acquired:", stream.id);
-      
-      // Store stream reference for cleanup
       streamRef.current = stream;
 
-      // Double-check video element still exists after async operation
-      if (!videoRef.current) {
-        // Stop the stream if component unmounted
-        stream.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-        throw new Error("Component unmounted during camera initialization");
-      }
-
-      const video = videoRef.current;
       video.srcObject = stream;
 
-      // Wait for video to be ready and play
-      await video.play();
-      console.log("✅ Video playing:", video.videoWidth, "x", video.videoHeight);
+      // IMPORTANT: explicitly call play() (Android/iOS reliability)
+      const playPromise = video.play?.();
+      if (playPromise?.catch) {
+        await playPromise.catch((e) => console.warn("[CAM] video.play() blocked:", e));
+      }
+
+      // Wait for metadata with a timeout (prevents infinite "stuck")
+      const waitForMetadata = new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error("Video metadata timeout")), 3500);
+
+        const done = () => {
+          clearTimeout(t);
+          resolve(true);
+        };
+
+        // If already ready
+        if (video.readyState >= 1 && video.videoWidth > 0) return done();
+
+        video.onloadedmetadata = () => done();
+      });
+
+      await waitForMetadata;
+
+      console.log("[CAM] Ready:", video.videoWidth, "x", video.videoHeight);
 
       // Initialize MediaPipe (after video is ready)
       if (!handLandmarkerRef.current) {
@@ -568,24 +571,27 @@ export default function TryOnWeb() {
         console.log("✅ MediaPipe initialized");
       }
 
-      // Start tracking loop
+      // Mark camera as active
       setStatus("running");
+      setIsStartingCamera(false);
+      setCameraError("");
+
+      // Start tracking loop
       rafRef.current = requestAnimationFrame(loop);
       console.log("✅ AR tracking started");
 
     } catch (e) {
-      console.error("❌ Camera error:", {
-        name: e.name,
-        message: e.message,
-        stack: e.stack
-      });
+      console.error("[CAM] startCamera failed:", e);
 
-      // Clean up stream on error
+      // Cleanup on failure
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
+      if (videoRef.current) videoRef.current.srcObject = null;
 
+      setIsStartingCamera(false);
+      
       // Provide detailed error messages
       let errorMsg = "Camera access failed. ";
       
@@ -598,16 +604,19 @@ export default function TryOnWeb() {
       } else if (e.name === "OverconstrainedError") {
         errorMsg += "Camera does not support the requested settings.";
       } else if (e.name === "SecurityError") {
-        errorMsg += "Camera blocked by browser security. This app must run in a secure context (HTTPS) and not in a restrictive iframe.";
+        errorMsg += "Camera blocked by browser security. This app must run in a secure context (HTTPS).";
+      } else if (e.message?.includes("timeout")) {
+        errorMsg += "Camera took too long to respond. Please try again.";
       } else {
         errorMsg += e.message || "Unknown error";
       }
 
       // Add iframe detection warning
       if (window.self !== window.top) {
-        errorMsg += "\n\n⚠️ IFRAME DETECTED: Camera access may be blocked by the preview environment. For full AR functionality, please access the app directly at its standalone URL.";
+        errorMsg += "\n\n⚠️ IFRAME DETECTED: Camera access may be blocked by the preview environment.";
       }
 
+      setCameraError(errorMsg);
       setMsg(errorMsg);
       setStatus("error");
     }
