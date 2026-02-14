@@ -210,8 +210,13 @@ export default function TryOnWeb() {
           console.log("[RING] Image loaded successfully from API");
         };
         img.onerror = (e) => {
-          console.error("[RING] Image load failed:", e);
-          setMsg("Ring image failed to load. Please try again.");
+          console.error("[RING] Image load failed from API, trying fallback:", e);
+          // Try fallback image
+          img.src = "/luxury/fallback-ring.png";
+          img.onerror = () => {
+            console.error("[RING] Fallback image also failed");
+            setMsg("Ring image failed to load. Please try again.");
+          };
         };
         img.src = imageUrlWithCacheBust;
       } catch (e) {
