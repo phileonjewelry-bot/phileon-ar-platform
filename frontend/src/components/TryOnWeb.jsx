@@ -514,6 +514,14 @@ export default function TryOnWeb() {
         const w = st.scale;
         const h = st.scale;
 
+        // DEBUG: Draw gold dot at ring center for visibility check
+        ctx.fillStyle = "#FFD700";
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        console.log("[DRAW] Ring at:", st.x.toFixed(1), st.y.toFixed(1), "scale:", st.scale.toFixed(1), "angle:", st.angle.toFixed(2));
+
         ctx.save();
         ctx.translate(st.x, st.y);
         ctx.rotate(st.angle);
