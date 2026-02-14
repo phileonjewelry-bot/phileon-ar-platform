@@ -324,6 +324,30 @@ export default function TryOnWeb() {
         console.log("[RING] Ring data:", data);
         setRing(data);
 
+        // Initialize AR defaults from ring record OR localStorage OR hard defaults
+        const initHand = data.default_hand || safeLSGet("phileon_hand", "right");
+        const initFinger = data.default_finger || safeLSGet("phileon_finger", "ring");
+        const initSize = data.default_ring_size_us || parseFloat(safeLSGet("phileon_ring_size_us", "10"));
+        const initFine = data.default_finetune_pct || parseFloat(safeLSGet("phileon_ring_finetune", "0"));
+
+        console.log("[RING] Initializing AR defaults:", {
+          hand: initHand,
+          finger: initFinger,
+          size: initSize,
+          fine: initFine
+        });
+
+        // Set both preview and applied states
+        setHand(initHand);
+        setFinger(initFinger);
+        setRingSize(initSize);
+        setFineTunePct(initFine);
+
+        setAppliedHand(initHand);
+        setAppliedFinger(initFinger);
+        setAppliedRingSize(initSize);
+        setAppliedFineTunePct(initFine);
+
         // Load ring image
         if (data.images && data.images.length > 0) {
           const imgUrl = data.images[0].ar_png_url;
