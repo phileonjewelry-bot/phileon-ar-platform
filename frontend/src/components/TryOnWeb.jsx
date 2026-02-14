@@ -1065,24 +1065,26 @@ export default function TryOnWeb() {
 
             {/* CTA */}
             <button
+              type="button"
               onClick={() => {
                 console.log("[UI] Button clicked! ringReady:", ringReady);
                 startCamera();
               }}
-              disabled={!ringReady}
+              disabled={!ringReady || isStartingCamera}
               className={`mt-8 w-full rounded-full py-3.5 text-sm font-semibold tracking-wide transition-all active:scale-[0.98] ${
-                ringReady 
+                ringReady && !isStartingCamera
                   ? "bg-gradient-to-r from-[#C8A64B] to-[#B08E36] text-black hover:from-[#B08E36] hover:to-[#9A7A2E] shadow-lg shadow-[rgba(200,166,75,0.3)]" 
                   : "bg-[rgba(255,255,255,0.06)] text-[#666] cursor-not-allowed border border-[rgba(200,166,75,0.15)]"
               }`}
+              style={{ pointerEvents: "auto" }}
             >
-              {ringReady ? "Start Camera" : "Loading Ring..."}
+              {isStartingCamera ? "Starting Camera…" : ringReady ? "Start Camera" : "Loading Ring..."}
             </button>
 
             {/* Error Message */}
-            {msg && (
-              <div className="mt-4 rounded-xl bg-red-900/10 border border-red-900/30 px-4 py-3 text-sm text-red-400">
-                {msg}
+            {(msg || cameraError) && (
+              <div className="mt-4 rounded-xl bg-red-900/10 border border-red-900/30 px-4 py-3 text-sm text-red-400 whitespace-pre-wrap">
+                {cameraError || msg}
               </div>
             )}
           </div>
