@@ -450,24 +450,17 @@ export default function TryOnWeb() {
 
   // Cleanup camera stream on unmount
   useEffect(() => {
-    let mounted = true;
-
-    // Small delay ensures DOM is ready (critical for Android Chrome)
-    const initTimer = setTimeout(() => {
-      if (mounted && videoRef.current) {
-        console.log("[INIT] Component mounted, video ref ready");
-      }
-    }, 300);
-
     return () => {
-      mounted = false;
-      clearTimeout(initTimer);
-
-      // Clean up camera stream on unmount
+      // Clean up camera stream
       if (streamRef.current) {
         console.log("[CLEANUP] Stopping camera stream on unmount");
         streamRef.current.getTracks().forEach(t => t.stop());
         streamRef.current = null;
+      }
+
+      // Clear video element
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
       }
 
       // Stop animation loop
