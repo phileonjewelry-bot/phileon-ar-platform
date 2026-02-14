@@ -397,11 +397,17 @@ export default function TryOnWeb() {
           {/* VIDEO - FULLSCREEN */}
           <video
             ref={videoRef}
-            className="fixed inset-0 w-full h-full"
-            style={{ objectFit: "cover" }}
+            autoPlay
             playsInline
             muted
-            autoPlay
+            style={{
+              position: "fixed",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              background: "#000"
+            }}
           />
 
           {/* CANVAS OVERLAY - FULLSCREEN */}
