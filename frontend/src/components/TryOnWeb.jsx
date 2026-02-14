@@ -1,0 +1,889 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { HandLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { API, BACKEND_URL } from '../config';
+import { SessionContext } from '../App';
+import { Camera } from 'lucide-react';
+
+// Ring size calibration constants
+const RING_SIZE_TO_DIAMETER_MM = {
+  4: 14.9, 4.5: 15.3, 5: 15.7, 5.5: 16.1, 6: 16.5, 6.5: 16.9,
+  7: 17.3, 7.5: 17.7, 8: 18.1, 8.5: 18.5, 9: 18.9, 9.5: 19.4,
+  10: 19.8, 10.5: 20.2, 11: 20.6, 11.5: 21.0, 12: 21.4,
+  12.5: 21.8, 13: 22.2, 13.5: 22.6, 14: 23.0
+};
+
+const DEFAULT_RING_SIZE_US = 7;
+const DEFAULT_FIT_TUNE = 1.0;
+
+function safeNum(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function getSavedRingSize() {
+  try {
+    return safeNum(localStorage.getItem("phileon_ring_size_us"), DEFAULT_RING_SIZE_US);
+  } catch {
+    return DEFAULT_RING_SIZE_US;
+  }
+}
+
+function getSavedFitTune() {
+  try {
+    return safeNum(localStorage.getItem("phileon_fit_tune"), DEFAULT_FIT_TUNE);
+  } catch {
+    return DEFAULT_FIT_TUNE;
+  }
+}
+
+export default function TryOnWeb() {
+  // Get ring context from multiple sources (priority: URL params > sessionStorage > route param)
+  const { ringId: urlRingId } = useParams();
+  const navigate = useNavigate();
+  const { setSessionId } = React.useContext(SessionContext);
+
+  // Helper to get URL query params
+  const getQueryParam = (name) => {
+    try {
+      const u = new URL(window.location.href);
+      return u.searchParams.get(name) || "";
+    } catch {
+      return "";
+    }
+  };
+
+  // Determine final ring ID and image URL
+  const qpRingId = getQueryParam("ringId");
+  const qpRingImageUrl = getQueryParam("ringImageUrl");
+  const ssRingId = typeof window !== 'undefined' ? sessionStorage.getItem("phileon_tryon_ringId") || "" : "";
+  const ssRingImageUrl = typeof window !== 'undefined' ? sessionStorage.getItem("phileon_tryon_ringImageUrl") || "" : "";
+
+  const ringId = qpRingId || ssRingId || urlRingId;
+  const ringImageUrl = qpRingImageUrl || ssRingImageUrl;
+
+  console.log("[TRY-ON] Context:", { ringId, ringImageUrl, urlRingId, qpRingId, ssRingId });
+
+  // Sync to sessionStorage
+  React.useEffect(() => {
+    if (ringId) sessionStorage.setItem("phileon_tryon_ringId", ringId);
+    if (ringImageUrl) sessionStorage.setItem("phileon_tryon_ringImageUrl", ringImageUrl);
+  }, [ringId, ringImageUrl]);
+
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const captureCanvasRef = useRef(null); // Hidden canvas for final composite
+  const rafRef = useRef(null);
+
+  const [ring, setRing] = useState(null);
+  const [status, setStatus] = useState("idle"); // idle | loading | running | error
+  const [msg, setMsg] = useState("");
+  const [facingMode, setFacingMode] = useState("environment"); // default back camera
+
+  // MediaPipe
+  const handLandmarkerRef = useRef(null);
+
+  // Ring image
+  const ringImgRef = useRef(null);
+  const [ringReady, setRingReady] = useState(false);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [toast, setToast] = useState("");
+  const captureTimeoutRef = useRef(null);
+
+  // Stabilization state - PRODUCTION QUALITY TRACKING
+  const smoothRef = useRef({
+    has: false,
+    x: 0,
+    y: 0,
+    scale: 1,
+    angle: 0,
+    lastSeenTs: 0,
+  });
+
+  // Production-grade parameters - PHILEON LUXURY STANDARDS
+  const SMOOTHING = 0.8;        // Higher = smoother (0.8 = very stable, minimal jitter)
+  const HOLD_MS = 350;          // Hold last position briefly when hand disappears
+  const SCALE_MULTIPLIER = 1.4; // Ring size relative to finger length (REALISTIC SIZE: 1.2-1.6 range)
+  const TIP_OFFSET = 0.35;      // Position offset toward fingertip for better centering
+
+  const isFrontCamera = useMemo(() => facingMode === "user", [facingMode]);
+
+  // Check environment on mount
+  useEffect(() => {
+    console.log("🔍 AR Try-On Environment Check:");
+    console.log("- User Agent:", navigator.userAgent);
+    console.log("- Is HTTPS:", window.location.protocol === 'https:');
+    console.log("- In iframe:", window.self !== window.top);
+    console.log("- MediaDevices API:", !!navigator.mediaDevices);
+    console.log("- getUserMedia:", !!navigator.mediaDevices?.getUserMedia);
+    
+    // Warn if in problematic environment
+    if (window.self !== window.top) {
+      console.warn("⚠️ Running inside iframe - camera access may be restricted!");
+      console.log("📍 For best results, open this URL in a new tab:", window.location.href);
+    }
+    
+    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
+      console.warn("⚠️ Not using HTTPS - camera access will be blocked!");
+    }
+  }, []);
+
+  // Fetch ring + load ring image with cache-bust
+  useEffect(() => {
+    let cancelled = false;
+    
+    async function loadRing() {
+      try {
+        console.log("[RING] Loading ring:", ringId);
+        
+        // If we have ringImageUrl directly from params, use it
+        if (ringImageUrl) {
+          console.log("[RING] Using provided ringImageUrl:", ringImageUrl);
+          setRing({ _id: ringId, ringImageUrl });
+          
+          // Load the image
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            if (cancelled) return;
+            ringImgRef.current = img;
+            setRingReady(true);
+            console.log("[RING] Image loaded successfully");
+          };
+          img.onerror = (e) => {
+            console.error("[RING] Image load failed:", e);
+            setMsg("Ring image failed to load. Please try again.");
+          };
+          img.src = ringImageUrl;
+          return;
+        }
+
+        // Fallback: fetch ring from API
+        const res = await fetch(`${API}/rings/${ringId}`);
+        if (!res.ok) throw new Error(`Failed to load ring (${res.status})`);
+        const data = await res.json();
+        if (cancelled) return;
+
+        setRing(data);
+
+        // IMPORTANT: Prefer processed PNGs with cache-bust
+        const pngUrl = 
+          data.images?.[0]?.ar_png_url ||
+          data.tryon_png_url ||
+          data.transparent_png_url ||
+          data.processed_image_url ||
+          data.images?.[0]?.original_url ||
+          data.image_url;
+
+        if (!pngUrl) {
+          throw new Error("No ring image available");
+        }
+
+        const fullUrl = pngUrl.startsWith('http') ? pngUrl : `${BACKEND_URL}${pngUrl}`;
+        const imageUrlWithCacheBust = `${fullUrl}${fullUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+
+        console.log("[RING] Loading image from API:", imageUrlWithCacheBust);
+
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          if (cancelled) return;
+          ringImgRef.current = img;
+          setRingReady(true);
+          console.log("[RING] Image loaded successfully from API");
+        };
+        img.onerror = (e) => {
+          console.error("[RING] Image load failed:", e);
+          setMsg("Ring image failed to load. Please try again.");
+        };
+        img.src = imageUrlWithCacheBust;
+      } catch (e) {
+        console.error("[RING] Load error:", e);
+        if (!cancelled) {
+          setMsg(e.message || "Failed to load ring");
+        }
+      }
+    }
+
+    if (ringId) {
+      setRingReady(false);
+      loadRing();
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ringId, ringImageUrl]);
+
+  // Toast helper for tap feedback
+  function safeToast(msg) {
+    console.log("[CAPTURE]", msg);
+    setToast(msg);
+    window.clearTimeout(captureTimeoutRef.current);
+    captureTimeoutRef.current = window.setTimeout(() => setToast(""), 1800);
+  }
+
+  // Canvas setup with DPR
+  function ensureCanvas(canvas, w, h) {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  }
+
+  async function startCamera() {
+    try {
+      setStatus("loading");
+      setMsg("");
+
+      // Debug: Check if getUserMedia is available
+      console.log("🎥 Camera Debug:");
+      console.log("- getUserMedia available:", !!navigator.mediaDevices?.getUserMedia);
+      console.log("- Running in iframe:", window.self !== window.top);
+      console.log("- Protocol:", window.location.protocol);
+      console.log("- Host:", window.location.host);
+
+      // CRITICAL: Check if video element exists BEFORE requesting camera
+      const video = videoRef.current;
+      if (!video) {
+        throw new Error("Video element not found. Component may have unmounted.");
+      }
+      console.log("- Video element:", video.tagName, "ready");
+
+      const constraints = {
+        audio: false,
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+      };
+
+      console.log("- Requesting camera with constraints:", constraints);
+
+      // 1. Request camera
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      console.log("✅ Camera stream acquired:", stream.id);
+      console.log("- Video tracks:", stream.getVideoTracks().map(t => ({
+        label: t.label,
+        enabled: t.enabled,
+        readyState: t.readyState
+      })));
+
+      // Double-check video element still exists after async operation
+      if (!videoRef.current) {
+        // Stop the stream if component unmounted
+        stream.getTracks().forEach(track => track.stop());
+        throw new Error("Component unmounted during camera initialization");
+      }
+
+      video.srcObject = stream;
+
+      // 2. Wait for video metadata to load
+      await new Promise((resolve) => {
+        video.onloadedmetadata = resolve;
+      });
+      console.log("✅ Video metadata loaded:", video.videoWidth, "x", video.videoHeight);
+
+      // 3. Play video
+      await video.play();
+      console.log("✅ Video playing");
+
+      // 4. NOW initialize MediaPipe (after video is ready)
+      if (!handLandmarkerRef.current) {
+        setMsg("Initializing hand tracking...");
+        await initMediaPipe();
+        console.log("✅ MediaPipe initialized");
+      }
+
+      // 5. Start tracking loop
+      setStatus("running");
+      rafRef.current = requestAnimationFrame(loop);
+      console.log("✅ AR tracking started");
+    } catch (e) {
+      console.error("❌ Camera error:", {
+        name: e.name,
+        message: e.message,
+        stack: e.stack
+      });
+
+      // Provide detailed error messages
+      let errorMsg = "Camera access failed. ";
+      
+      if (e.name === "NotAllowedError") {
+        errorMsg += "Camera permission denied. Please allow camera access in your browser settings.";
+      } else if (e.name === "NotFoundError") {
+        errorMsg += "No camera found on this device.";
+      } else if (e.name === "NotReadableError") {
+        errorMsg += "Camera is already in use by another application.";
+      } else if (e.name === "OverconstrainedError") {
+        errorMsg += "Camera does not support the requested settings.";
+      } else if (e.name === "SecurityError") {
+        errorMsg += "Camera blocked by browser security. This app must run in a secure context (HTTPS) and not in a restrictive iframe.";
+      } else {
+        errorMsg += e.message || "Unknown error";
+      }
+
+      // Add iframe detection warning
+      if (window.self !== window.top) {
+        errorMsg += "\n\n⚠️ IFRAME DETECTED: Camera access may be blocked by the preview environment. For full AR functionality, please access the app directly at its standalone URL.";
+      }
+
+      setMsg(errorMsg);
+      setStatus("error");
+    }
+  }
+
+  async function initMediaPipe() {
+    try {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm"
+      );
+
+      const hl = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+
+      handLandmarkerRef.current = hl;
+    } catch (e) {
+      throw new Error("Failed to initialize hand tracking");
+    }
+  }
+
+  function stopCamera() {
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+
+    const video = videoRef.current;
+    if (video?.srcObject) {
+      const tracks = video.srcObject.getTracks();
+      tracks.forEach((t) => t.stop());
+      video.srcObject = null;
+    }
+
+    setStatus("idle");
+  }
+
+  function switchCamera() {
+    // Flip mode and restart camera
+    const next = facingMode === "environment" ? "user" : "environment";
+    setFacingMode(next);
+    stopCamera();
+    // small delay avoids Android camera race
+    setTimeout(() => startCamera(), 250);
+  }
+
+  function drawVideo(ctx, video, cw, ch) {
+    // Fullscreen cover
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return;
+
+    const scale = Math.max(cw / vw, ch / vh);
+    const dw = vw * scale;
+    const dh = vh * scale;
+    const dx = (cw - dw) / 2;
+    const dy = (ch - dh) / 2;
+
+    // Mirror ONLY for front camera
+    ctx.save();
+    if (isFrontCamera) {
+      ctx.translate(cw, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, dx, dy, dw, dh);
+    } else {
+      ctx.drawImage(video, dx, dy, dw, dh);
+    }
+    ctx.restore();
+  }
+
+  function landmarkToCanvas(landmark, cw, ch) {
+    // Convert normalized landmark (0..1) to canvas pixels.
+    // If we mirrored video (front camera), mirror x too so overlay matches.
+    const x = landmark.x * cw;
+    const y = landmark.y * ch;
+    if (isFrontCamera) return { x: cw - x, y };
+    return { x, y };
+  }
+
+  function loop() {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const hl = handLandmarkerRef.current;
+    const ringImg = ringImgRef.current;
+
+    if (!video || !canvas || !hl || !ringImg || !ringReady) {
+      rafRef.current = requestAnimationFrame(loop);
+      return;
+    }
+
+    const ctx = canvas.getContext("2d", { alpha: true });
+
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+
+    // Clear + draw camera
+    ctx.clearRect(0, 0, cw, ch);
+    drawVideo(ctx, video, cw, ch);
+
+    const now = performance.now();
+    let hasPose = false;
+
+    try {
+      const res = hl.detectForVideo(video, now);
+
+      const landmarks = res?.landmarks?.[0];
+      if (landmarks && landmarks.length >= 21) {
+        // PRODUCTION TRACKING: Lock to ring finger ONLY (landmarks 13 and 14)
+        // Landmark 13: Base of ring finger (MCP joint)
+        // Landmark 14: Middle of ring finger (PIP joint)
+        const base = landmarks[13];  // Base
+        const mid = landmarks[14];   // Middle
+
+        // Convert to canvas coordinates
+        const baseCanvas = landmarkToCanvas(base, cw, ch);
+        const midCanvas = landmarkToCanvas(mid, cw, ch);
+
+        // 1. POSITION: Shift toward fingertip for better ring centering
+        const rawX = baseCanvas.x + (midCanvas.x - baseCanvas.x) * TIP_OFFSET;
+        const rawY = baseCanvas.y + (midCanvas.y - baseCanvas.y) * TIP_OFFSET;
+
+        // 2. SCALE: Based on finger length with realistic multiplier
+        const dx = midCanvas.x - baseCanvas.x;
+        const dy = midCanvas.y - baseCanvas.y;
+        const fingerLength = Math.sqrt(dx * dx + dy * dy);
+        const rawScale = fingerLength * SCALE_MULTIPLIER;  // 1.4x = realistic jewelry size
+
+        // 3. ROTATION: Angle from finger direction (base → middle)
+        let rawAngle = Math.atan2(dy, dx);
+        
+        // Rotate ring to sit perpendicular to finger axis
+        rawAngle += Math.PI / 2;
+
+        // Mirror adjustment for front camera
+        if (isFrontCamera) {
+          rawAngle = -rawAngle;
+        }
+
+        // 4. SMOOTHING: Exponential moving average for stability
+        const st = smoothRef.current;
+
+        if (!st.has) {
+          // First frame: initialize
+          st.has = true;
+          st.x = rawX;
+          st.y = rawY;
+          st.scale = rawScale;
+          st.angle = rawAngle;
+        } else {
+          // Subsequent frames: apply exponential smoothing (0.75)
+          st.x = st.x * SMOOTHING + rawX * (1 - SMOOTHING);
+          st.y = st.y * SMOOTHING + rawY * (1 - SMOOTHING);
+          st.scale = st.scale * SMOOTHING + rawScale * (1 - SMOOTHING);
+          
+          // Smooth angle with wrap-around handling
+          let angleDiff = rawAngle - st.angle;
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+          st.angle = st.angle + angleDiff * (1 - SMOOTHING);
+        }
+
+        st.lastSeenTs = now;
+        hasPose = true;
+
+        // 5. RENDER: Draw ring with smoothed values
+        const w = st.scale;
+        const h = st.scale;
+
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        ctx.rotate(st.angle);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+
+        // Center ring on finger
+        ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+    } catch (e) {
+      // Ignore frame processing errors
+      console.warn("Frame processing error (non-critical):", e.message);
+    }
+
+    // HOLD LAST POSE: If hand disappears briefly, keep showing ring (reduces flicker)
+    if (!hasPose) {
+      const st = smoothRef.current;
+      if (st.has && now - st.lastSeenTs < HOLD_MS) {
+        const w = st.scale;
+        const h = st.scale;
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        ctx.rotate(st.angle);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(ringImg, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+    }
+
+    rafRef.current = requestAnimationFrame(loop);
+  }
+
+  // Helper: Convert canvas to JPEG blob
+  async function canvasToJpegBlob(canvas, quality = 0.82) {
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  }
+
+  // TAP-PROOF CAPTURE HANDLER (Android Chrome safe)
+  const handleCapture = async (e) => {
+    try {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+    } catch {}
+
+    // PROVE tap is firing
+    safeToast("Tapped ✅");
+
+    if (isCapturing) {
+      safeToast("Busy…");
+      return;
+    }
+
+    setIsCapturing(true);
+
+    // Fail-safe: never get stuck
+    const failSafe = window.setTimeout(() => {
+      safeToast("Resetting capture (failsafe)");
+      setIsCapturing(false);
+    }, 6000);
+
+    try {
+      const video = videoRef.current;
+      const displayCanvas = canvasRef.current;
+      const captureCanvas = captureCanvasRef.current;
+
+      // Validate refs
+      if (!video) throw new Error("videoRef missing");
+      if (!displayCanvas) throw new Error("canvasRef missing");
+      if (!captureCanvas) throw new Error("captureCanvasRef missing");
+
+      // Check video ready state
+      if (video.readyState !== 4 || !video.videoWidth || !video.videoHeight) {
+        throw new Error("Camera not ready");
+      }
+
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+
+      safeToast(`Capturing ${w}x${h}`);
+
+      // Set up capture canvas with proper DPR
+      const ctx = ensureCanvas(captureCanvas, w, h);
+      ctx.clearRect(0, 0, w, h);
+
+      // 1) Draw camera frame
+      ctx.drawImage(video, 0, 0, w, h);
+
+      // 2) Draw AR overlay (ring)
+      ctx.drawImage(displayCanvas, 0, 0, w, h);
+
+      // 3) Encode to JPEG blob (smaller than PNG, avoids quota)
+      const id = ringId || new URLSearchParams(window.location.search).get("ringId") || "";
+      if (!id) throw new Error("Missing ring ID");
+
+      const blob = await canvasToJpegBlob(captureCanvas, 0.82);
+      if (!blob) throw new Error("Failed to encode capture");
+
+      safeToast("Uploading…");
+
+      // 4) Upload to backend (NO sessionStorage of huge dataURL)
+      const form = new FormData();
+      form.append("ring_id", id);
+      form.append("file", blob, "tryon.jpg");
+
+      const res = await fetch(`${API}/tryon-capture`, {
+        method: "POST",
+        body: form,
+      });
+
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(`Upload failed (${res.status}): ${errorText}`);
+      }
+
+      const json = await res.json();
+      if (!json?.ok) throw new Error("Upload failed (bad response)");
+
+      console.log("[CAPTURE] Upload success:", json);
+
+      // 5) Store ONLY tiny metadata (safe for quota)
+      try {
+        sessionStorage.setItem(
+          `tryon_last_${id}`,
+          JSON.stringify({
+            url: json.url,
+            captureId: json.captureId,
+            ts: Date.now()
+          })
+        );
+        sessionStorage.setItem(`tryon_done_${id}`, "1");
+      } catch (e) {
+        // Even if storage is full, capture still succeeded
+        console.warn("Storage write skipped:", e);
+      }
+
+      safeToast("Saved ✅ Returning…");
+
+      // Stop camera before navigation
+      stopCamera();
+
+      // Navigate back to ring profile with quote panel
+      setTimeout(() => {
+        window.location.href = `/rings/${id}?captured=1&tab=quote&ts=${Date.now()}`;
+      }, 500);
+
+    } catch (err) {
+      console.error("[CAPTURE] FAILED:", err);
+      safeToast("Capture failed ❌");
+      alert(err?.message || "Capture failed");
+    } finally {
+      window.clearTimeout(failSafe);
+      setIsCapturing(false);
+    }
+  };
+
+  function switchCamera() {
+    setFacingMode((prev) => (prev === "user" ? "environment" : "user"));
+    stopCamera();
+    setTimeout(() => {
+      startCamera();
+    }, 100);
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111]">
+      {/* Toast Feedback Overlay */}
+      {toast && (
+        <div style={{
+          position: "fixed",
+          left: "50%",
+          transform: "translateX(-50%)",
+          bottom: "110px",
+          zIndex: 20000,
+          background: "rgba(0,0,0,0.75)",
+          color: "white",
+          padding: "10px 14px",
+          borderRadius: "14px",
+          fontSize: "14px",
+          pointerEvents: "none"
+        }}>
+          {toast}
+        </div>
+      )}
+      
+      {/* Hidden video element - always rendered so ref is available */}
+      <video 
+        ref={videoRef} 
+        playsInline 
+        muted 
+        className="hidden"
+        style={{ pointerEvents: "none" }}
+      />
+      
+      {/* Hidden capture canvas for final composite */}
+      <canvas ref={captureCanvasRef} style={{ display: 'none' }} />
+      
+      {/* Idle/Start Screen - PHILEON LUXURY BLACK/GOLD */}
+      {status === "idle" && (
+        <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-3xl bg-[rgba(10,10,10,0.75)] backdrop-blur-xl border border-[rgba(200,166,75,0.25)] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.9)]">
+            
+            {/* Back Button */}
+            <button
+              onClick={() => navigate(`/rings/${ringId}`)}
+              className="mb-6 text-sm text-[#A8A8A8] hover:text-[#C8A64B] transition-colors tracking-wide"
+            >
+              ← Back to Ring
+            </button>
+
+            {/* Icon */}
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[rgba(200,166,75,0.3)] bg-[rgba(200,166,75,0.05)]">
+              <Camera className="h-7 w-7 text-[#C8A64B]" />
+            </div>
+
+            {/* Title */}
+            <h1 className="text-center text-2xl font-semibold tracking-wide text-white">
+              AR Ring Try-On
+            </h1>
+
+            {/* Subtext */}
+            <p className="mt-3 text-center text-sm text-[#A8A8A8] leading-relaxed">
+              Experience how the ring sits on your hand — in real scale, real time.
+            </p>
+
+            {/* Divider */}
+            <div className="my-6 h-px w-full bg-gradient-to-r from-transparent via-[rgba(200,166,75,0.3)] to-transparent" />
+
+            {/* Instructions */}
+            <div className="space-y-3 text-sm text-[#EAEAEA]">
+              <p>• Use natural or well-lit lighting</p>
+              <p>• Show the <span className="text-[#C8A64B] font-semibold">back of your hand</span> to the camera</p>
+              <p>• Hold steady for precise tracking</p>
+            </div>
+
+            {/* CTA */}
+            <button
+              onClick={startCamera}
+              disabled={!ringReady}
+              className={`mt-8 w-full rounded-full py-3.5 text-sm font-semibold tracking-wide transition-all active:scale-[0.98] ${
+                ringReady 
+                  ? "bg-gradient-to-r from-[#C8A64B] to-[#B08E36] text-black hover:from-[#B08E36] hover:to-[#9A7A2E] shadow-lg shadow-[rgba(200,166,75,0.3)]" 
+                  : "bg-[rgba(255,255,255,0.06)] text-[#666] cursor-not-allowed border border-[rgba(200,166,75,0.15)]"
+              }`}
+            >
+              {ringReady ? "Start Camera" : "Loading Ring..."}
+            </button>
+
+            {/* Error Message */}
+            {msg && (
+              <div className="mt-4 rounded-xl bg-red-900/10 border border-red-900/30 px-4 py-3 text-sm text-red-400">
+                {msg}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Loading State - PHILEON LUXURY */}
+      {status === "loading" && (
+        <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-3xl bg-[rgba(10,10,10,0.75)] backdrop-blur-xl border border-[rgba(200,166,75,0.25)] p-8 text-center">
+            <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-[rgba(200,166,75,0.2)] border-t-[#C8A64B]" />
+            <p className="text-white text-sm font-semibold tracking-wide">Starting camera...</p>
+          </div>
+        </div>
+      )}
+
+      {/* Error State - PHILEON LUXURY */}
+      {status === "error" && (
+        <div className="min-h-screen bg-gradient-to-b from-[#050505] via-[#0B0B0B] to-[#111111] flex items-center justify-center px-4">
+          <div className="w-full max-w-md rounded-3xl bg-[rgba(10,10,10,0.75)] backdrop-blur-xl border border-[rgba(200,166,75,0.25)] p-8">
+            <button
+              onClick={() => navigate(`/rings/${ringId}`)}
+              className="mb-6 text-sm text-[#A8A8A8] hover:text-[#C8A64B] transition-colors tracking-wide"
+            >
+              ← Back to Ring
+            </button>
+            
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-red-900/30 bg-red-900/10">
+              <Camera className="h-7 w-7 text-red-400" />
+            </div>
+            
+            <h2 className="text-center text-xl font-semibold text-white mb-3 tracking-wide">Camera Access Issue</h2>
+            
+            {/* Multi-line error message with proper formatting */}
+            <div className="text-center text-sm text-[#A8A8A8] mb-6 whitespace-pre-wrap leading-relaxed">
+              {msg}
+            </div>
+
+            {/* Standalone URL button if in iframe */}
+            {window.self !== window.top && (
+              <a
+                href={window.location.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full mb-3 rounded-full bg-gradient-to-r from-[#C8A64B] to-[#B08E36] py-3.5 px-4 text-center text-sm font-semibold tracking-wide text-black transition-all hover:from-[#B08E36] hover:to-[#9A7A2E] shadow-lg shadow-[rgba(200,166,75,0.3)]"
+              >
+                🔗 Open in New Tab (Recommended)
+              </a>
+            )}
+            
+            <button
+              onClick={startCamera}
+              className="w-full rounded-full bg-[rgba(255,255,255,0.06)] border border-[rgba(200,166,75,0.22)] py-3.5 text-sm font-semibold tracking-wide text-[#C8A64B] transition-all hover:bg-[rgba(255,255,255,0.1)]"
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Running State - AR View - PHILEON LUXURY */}
+      {status === "running" && (
+        <>
+          {/* Back Button Overlay */}
+          <div className="absolute left-4 top-4 z-20">
+            <button
+              onClick={() => {
+                stopCamera();
+                navigate(`/rings/${ringId}`);
+              }}
+              className="rounded-full bg-[rgba(10,10,10,0.8)] backdrop-blur-md border border-[rgba(200,166,75,0.3)] px-5 py-2.5 text-sm font-semibold text-[#C8A64B] hover:bg-[rgba(20,20,20,0.9)] transition-all shadow-lg"
+            >
+              ← Back
+            </button>
+          </div>
+
+          {/* Canvas fullscreen - absolute positioning with pointer-events-none */}
+          <div className="fixed inset-0 pointer-events-none">
+            <canvas ref={canvasRef} className="h-full w-full" style={{ transformOrigin: 'center' }} />
+          </div>
+
+          {/* Controls - Higher z-index to ensure clickability */}
+          <div className="fixed bottom-4 left-0 right-0 z-50 px-4 pb-safe pointer-events-none">
+            <div className="mx-auto flex max-w-2xl gap-3 pointer-events-auto">
+              <button
+                type="button"
+                onClick={switchCamera}
+                onPointerUp={switchCamera}
+                onTouchEnd={switchCamera}
+                className="flex w-16 items-center justify-center rounded-full bg-[rgba(10,10,10,0.8)] backdrop-blur-md border border-[rgba(200,166,75,0.3)] p-3.5 hover:bg-[rgba(20,20,20,0.9)] transition-all shadow-lg active:scale-95"
+                title="Switch camera"
+                style={{ position: 'relative', zIndex: 10000 }}
+              >
+                <span className="text-2xl">🔄</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCapture}
+                onPointerUp={handleCapture}
+                onTouchEnd={handleCapture}
+                disabled={isCapturing}
+                className="flex-1 rounded-full bg-gradient-to-r from-[#C8A64B] to-[#B08E36] p-4 text-base font-semibold text-black hover:from-[#B08E36] hover:to-[#9A7A2E] transition-all active:scale-95 shadow-xl shadow-[rgba(200,166,75,0.4)] disabled:opacity-50"
+                style={{ position: 'relative', zIndex: 10000 }}
+              >
+                <span className="text-lg">📸</span> {isCapturing ? "Capturing..." : "Capture & Continue"}
+              </button>
+            </div>
+
+            <div className="mx-auto mt-3 max-w-2xl text-center pointer-events-none">
+              <p className="text-white/60 text-xs tracking-wide">
+                Position your hand • Ring finger visible
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
