@@ -698,16 +698,33 @@ export default function TryOnWeb() {
           console.log("[DRAW] Ring at:", st.x.toFixed(1), st.y.toFixed(1), "scale:", st.scale.toFixed(1), "angle:", st.angle.toFixed(2));
         }
 
-        // LUXURY PHASE 2: 3D wrapped ring effect
+        // LUXURY PHASE 2: 3D wrapped ring effect with Z-depth awareness
+        
+        // Calculate Z-depth tilt (finger pointing toward/away from camera)
+        const mcp = landmarks[13];
+        const pip = landmarks[14];
+        const dz = Math.abs(pip.z - mcp.z); // Z-difference for depth cue
+        
+        // Dynamic tilt based on finger angle in 3D space
+        // More Z-difference = more side-on view (less tilt)
+        // Less Z-difference = more top-down view (more tilt)
+        const dynamicTilt = clamp(0.50 + (dz * 0.55), 0.48, 0.72);
+        
+        // Diameter with realistic bounds
+        const diameterPx = clamp(w * 1.0, 48, 220);
+        
+        // Thickness scales subtly with ring size (more realistic)
+        const thicknessPx = clamp(diameterPx * 0.10, 10, 18);
+
         drawLuxuryRingWrap({
           ctx,
           cx: st.x,
           cy: st.y,
-          angle: st.angle + Math.PI / 2, // Perpendicular to finger
-          diameterPx: w,
-          tilt: 0.55,
-          thicknessPx: Math.max(8, w * 0.08),
-          shadowStrength: 0.22
+          angle: st.angle,  // Already perpendicular from tracking
+          diameterPx,
+          tilt: dynamicTilt,
+          thicknessPx,
+          shadowStrength: 0.18
         });
       }
     } catch (e) {
