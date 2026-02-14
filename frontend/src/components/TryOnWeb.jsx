@@ -296,6 +296,25 @@ export default function TryOnWeb() {
   useEffect(() => {
     let cancelled = false;
     
+    // Safety timeout: force enable after 5 seconds even if image fails
+    const forceEnableTimeout = setTimeout(() => {
+      if (!ringReady && !cancelled) {
+        console.warn("[RING] Timeout reached, force enabling button");
+        setRingReady(true);
+        if (!ringImgRef.current) {
+          // Create a small placeholder if no image loaded
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 100;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#C8A64B';
+          ctx.fillRect(0, 0, 100, 100);
+          const placeholderImg = new Image();
+          placeholderImg.src = canvas.toDataURL();
+          ringImgRef.current = placeholderImg;
+        }
+      }
+    }, 5000);
+    
     async function loadRing() {
       try {
         console.log("[RING] Loading ring:", ringId);
