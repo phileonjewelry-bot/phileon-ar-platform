@@ -34,7 +34,8 @@ function safeNum(v, fallback) {
 
 function getSavedRingSize() {
   try {
-    return safeNum(localStorage.getItem("phileon_ring_size_us"), DEFAULT_RING_SIZE_US);
+    const saved = safeNum(localStorage.getItem("phileon_ring_size_us"), DEFAULT_RING_SIZE_US);
+    return clampSize(saved);
   } catch {
     return DEFAULT_RING_SIZE_US;
   }
