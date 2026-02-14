@@ -875,17 +875,22 @@ export default function TryOnWeb() {
             </button>
           </div>
 
-          {/* Canvas fullscreen - absolute positioning with pointer-events-none */}
-          <div className="fixed inset-0 pointer-events-none" style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
-            <canvas 
-              ref={canvasRef} 
-              className="w-full h-full" 
-              style={{ 
-                display: 'block',
-                width: '100%', 
-                height: '100%',
-                objectFit: 'cover'
-              }} 
+          {/* Video + Canvas Fullscreen Container */}
+          <div className="fixed inset-0 bg-black overflow-hidden">
+            {/* Video element (hidden but needs to be rendered) */}
+            <video
+              ref={videoRef}
+              className="absolute inset-0 w-full h-full object-cover"
+              playsInline
+              autoPlay
+              muted
+              style={{ display: 'none' }}
+            />
+            
+            {/* Canvas overlay for AR ring */}
+            <canvas
+              ref={canvasRef}
+              className="absolute inset-0 w-full h-full pointer-events-none"
             />
           </div>
 
